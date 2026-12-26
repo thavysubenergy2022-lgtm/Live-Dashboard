@@ -365,8 +365,11 @@ function leafMap(){
   }
   return true;
 }
+let LBUSY = false, LDT = null;
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 function renderLeaflet(){
   leafMap(); LM.invalidateSize();
+  if (!LM._zh) { LM._zh = 1; LM.on('zoomend', () => { if (!LBUSY && DATA) renderLeaflet(); }); }
   const g = {}; DATA.projects.forEach(p => { const k = (+p.lat).toFixed(3) + ',' + (+p.lng).toFixed(3); (g[k] = g[k] || []).push(p); });
   const pos = {}; let dup = 0;
   Object.values(g).forEach(a => a.forEach((p, i) => {
@@ -374,22 +377,43 @@ function renderLeaflet(){
     if (a.length > 1 || p.noGeo) { dup++; const ang = i * 2.39996, r = i === 0 && a.length === 1 ? 0 : .06 * Math.sqrt(i + .6); la += Math.sin(ang) * r; ln += Math.cos(ang) * r; }
     pos[p.id] = [la, ln];
   }));
+  const sig = DATA.projects.map(p => p.id).sort().join('|'), sp = SPOTL[SPOT];
+  LBUSY = true;
+  try {
+    if (MFOL && pos[sp]) { const k = 'f' + sp; if (k !== LSIG) { LSIG = k; LM.flyTo(pos[sp], 13, { duration: 1.2 }); } }
+    else if (sig !== LSIG) {
+      LSIG = sig; const pts = DATA.projects.map(p => pos[p.id]);
+      if (pts.length === 1) LM.setView(pts[0], 12, { animate: false }); else LM.fitBounds(LF.latLngBounds(pts), { padding: [110, 110], maxZoom: 13, animate: false });
+    }
+  } finally { LBUSY = false; }
+  /* ຂະໜາດຈຸດ ແລະ ຕົວໜັງສື ປັບຕາມລະດັບ zoom */
+  const z = LM.getZoom(), f = clamp(.8 + (z - 7) * .1, .7, 1.5), fs = Math.round(clamp(15 + (z - 7) * 1.6, 14, 25)), W0 = LM.getSize().x;
   LML.clearLayers();
+  const ms = [];
   DATA.projects.slice().sort((a, b) => b.kWp - a.kWp).forEach(p => {
-    const sv = sevOf(p.id), r = Math.max(9, Math.min(26, 6 + Math.sqrt(p.kWp) * .5)), c = STC[p.status] || '#34d399', sel = SPOTL[SPOT] === p.id, W = r * 2;
+    const sv = sevOf(p.id), r = Math.round(clamp(6 + Math.sqrt(p.kWp) * .5, 9, 26) * f), c = STC[p.status] || '#34d399', sel = SPOTL[SPOT] === p.id, W = r * 2;
     const html = `<div class="tvm${sel ? ' sel' : ''}" data-id="${esc(p.id)}" style="width:${W}px;height:${W}px">`
       + (sv === 'critical' || sv === 'warning' ? `<div class="rg" style="width:${W}px;height:${W}px;border-color:${sv === 'critical' ? '#f87171' : '#fbbf24'}"></div>` : '')
       + `<div class="d" style="width:${W}px;height:${W}px;background:${c};line-height:${W - 6}px;font-size:${Math.round(r * 1.1)}px;box-sizing:border-box">${sv === 'critical' ? '!' : ''}</div></div>`;
     const m = LF.marker(pos[p.id], { icon: LF.divIcon({ className: '', html, iconSize: [W, W], iconAnchor: [r, r] }), zIndexOffset: sel ? 1000 : 0 }).addTo(LML);
-    m.bindTooltip(esc(p.name), { permanent: true, direction: 'right', offset: [r + 4, 0], className: 'tvl' });
+    const left = LM.latLngToContainerPoint(pos[p.id]).x > W0 * .62;
+    m.bindTooltip(`<span style="font-size:${fs}px">${esc(p.name)}</span>`, { permanent: true, direction: left ? 'left' : 'right', offset: [left ? -(r + 4) : r + 4, 0], className: 'tvl' });
+    ms.push({ m, pri: (sel ? 1e9 : 0) + (sv === 'critical' ? 5e8 : sv === 'warning' ? 2e8 : 0) + p.kWp });
   });
-  const sig = DATA.projects.map(p => p.id).sort().join('|'), sp = SPOTL[SPOT];
-  if (MFOL && pos[sp]) { const k = 'f' + sp; if (k !== LSIG) { LSIG = k; LM.flyTo(pos[sp], 13, { duration: 1.2 }); } }
-  else if (sig !== LSIG) {
-    LSIG = sig; const pts = DATA.projects.map(p => pos[p.id]);
-    if (pts.length === 1) LM.setView(pts[0], 12); else LM.fitBounds(LF.latLngBounds(pts), { padding: [110, 110], maxZoom: 13, animate: false });
-  }
+  clearTimeout(LDT); LDT = setTimeout(() => declutter(ms), 60);
   return dup;
+}
+/* ເຊື່ອງຊື່ທີ່ທັບກັນ (ຊື່ສຳຄັນສຸດ: ໂຄງການເດັ່ນ > Alarm > ໃຫຍ່ກວ່າ) — zoom ເຂົ້າຈະເຫັນຄົບ */
+function declutter(ms){
+  const dots = ms.map(o => { const e = o.m.getElement(); return e ? e.getBoundingClientRect() : null; });
+  const placed = [], hit = (a, b) => a.left < b.right + 3 && a.right > b.left - 3 && a.top < b.bottom + 2 && a.bottom > b.top - 2;
+  ms.slice().sort((a, b) => b.pri - a.pri).forEach(o => {
+    const t = o.m.getTooltip(), el = t && t.getElement(); if (!el) return;
+    el.style.visibility = 'visible';
+    const r = el.getBoundingClientRect(), mine = dots[ms.indexOf(o)];
+    const bad = o.pri >= 1e9 ? false : placed.some(q => hit(r, q)) || dots.some(d => d && d !== mine && hit(r, d));
+    if (bad) el.style.visibility = 'hidden'; else placed.push(r);
+  });
 }
 function mzAct(a){
   if (!LM) return;
