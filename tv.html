@@ -342,7 +342,7 @@ function mapSvg(){
   const order = DATA.projects.slice().sort((a, b) => b.kWp - a.kWp);   // ໃຫຍ່ກ່ອນ ເລັກທັບເທິງ
   order.forEach(p => {
     const [x, y] = pos[p.id], sv = sevOf(p.id), r = Math.max(9, Math.min(26, 6 + Math.sqrt(p.kWp) * .5)), c = STC[p.status] || '#34d399';
-    const showL = seg(p) === 'utility' || sv === 'critical' || SPOTL[SPOT] === p.id;
+    const showL = true;
     const left = x > 560;
     s += `<g class="mk${SPOTL[SPOT] === p.id ? ' sel' : ''}" data-id="${esc(p.id)}">`
       + (sv === 'critical' ? `<circle class="ring2" cx="${x}" cy="${y}" r="${r}" stroke="#f87171"/>` : sv === 'warning' ? `<circle class="ring2" cx="${x}" cy="${y}" r="${r}" stroke="#fbbf24" style="animation-duration:2.6s"/>` : '')
@@ -381,7 +381,7 @@ function renderLeaflet(){
       + (sv === 'critical' || sv === 'warning' ? `<div class="rg" style="width:${W}px;height:${W}px;border-color:${sv === 'critical' ? '#f87171' : '#fbbf24'}"></div>` : '')
       + `<div class="d" style="width:${W}px;height:${W}px;background:${c};line-height:${W - 6}px;font-size:${Math.round(r * 1.1)}px;box-sizing:border-box">${sv === 'critical' ? '!' : ''}</div></div>`;
     const m = LF.marker(pos[p.id], { icon: LF.divIcon({ className: '', html, iconSize: [W, W], iconAnchor: [r, r] }), zIndexOffset: sel ? 1000 : 0 }).addTo(LML);
-    if (seg(p) === 'utility' || sv === 'critical' || sel) m.bindTooltip(esc(p.name), { permanent: true, direction: 'right', offset: [r + 4, 0], className: 'tvl' });
+    m.bindTooltip(esc(p.name), { permanent: true, direction: 'right', offset: [r + 4, 0], className: 'tvl' });
   });
   const sig = DATA.projects.map(p => p.id).sort().join('|'), sp = SPOTL[SPOT];
   if (MFOL && pos[sp]) { const k = 'f' + sp; if (k !== LSIG) { LSIG = k; LM.flyTo(pos[sp], 13, { duration: 1.2 }); } }
