@@ -7,6 +7,9 @@
 <link rel="icon" type="image/png" href="favicon.png">
 <title>Solar Monitor · TV</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=Noto+Sans+Lao:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script>window.LF = window.L;</script>
 <script src="config.js"></script>
 <style>
 :root{--fs:1;--bg:#050d0a;--ink:#e8f3ee;--mut:#8aa89a;--dim:#5d7a6d;--line:rgba(255,255,255,.08);--glass:rgba(255,255,255,.035);
@@ -58,7 +61,16 @@ body.cur{cursor:default}
 #mapc{padding:0;overflow:hidden}
 #mapc h2{position:absolute;left:22px;top:16px;z-index:3;margin:0}
 #map{position:absolute;inset:0}
-#map svg{width:100%;height:100%;display:block}
+#map>svg{width:100%;height:100%;display:block}
+#lmap{position:absolute;inset:0;background:#0a1612}
+.leaflet-container{font-family:inherit}
+.tvm{position:relative}
+.tvm .d{position:absolute;border-radius:50%;border:3px solid #06110d;box-shadow:0 0 0 2px rgba(255,255,255,.55),0 2px 10px rgba(0,0,0,.6);text-align:center;font-weight:800;color:#2b0707}
+.tvm.sel .d{border-color:#fff;box-shadow:0 0 0 3px #fff,0 0 18px 4px rgba(255,255,255,.7)}
+.tvm .rg{position:absolute;border-radius:50%;border:3px solid;animation:pulse 1.8s ease-out infinite}
+.tvl{background:rgba(6,17,13,.78)!important;border:1px solid rgba(255,255,255,.25)!important;color:#fff!important;font-weight:700;font-size:19px;padding:2px 9px;border-radius:8px;box-shadow:none!important}
+.tvl:before{display:none!important}
+.tvm{cursor:pointer}
 .cn{fill:#0b1a15;stroke:#173026;stroke-width:1}
 .lao{fill:url(#lg);stroke:#34d399;stroke-width:2.2;stroke-linejoin:round;filter:url(#gl)}
 .city circle{fill:#6b8a7c}.city text{fill:#7f9d8f;font-size:15px;paint-order:stroke;stroke:#08130f;stroke-width:4px}
@@ -197,6 +209,7 @@ const REFRESH = 60000, STALE_MIN = 45;
 /* ---- ຕົວກອງ ແລະ ເວລາສະແດງ (ຈື່ໄວ້ໃນເຄື່ອງ; ?group=all|utility|rooftop|cycle  ?hide=id1,id2  ?rotate=12  ?gsec=30) ---- */
 const lsj = (k, d) => { try { const v = localStorage.getItem('tv_' + k); return v === null ? d : JSON.parse(v); } catch(e){ return d; } };
 const lss = (k, v) => { try { localStorage.setItem('tv_' + k, JSON.stringify(v)); } catch(e){} };
+let MAPT = Q.get('map') || lsj('map', 'sat'); if (MAPT !== 'svg') MAPT = 'sat';
 let GRP = Q.get('group') || lsj('group', 'all'); if (['all', 'utility', 'rooftop', 'cycle'].indexOf(GRP) < 0) GRP = 'all';
 let HIDE = new Set(Q.get('hide') ? Q.get('hide').split(',') : lsj('hide', []));
 let ROT = Math.max(5, +Q.get('rotate') || lsj('rot', 12)), GSEC = Math.max(10, +Q.get('gsec') || lsj('gsec', 30));
@@ -334,9 +347,48 @@ function mapSvg(){
   });
   return { svg: s + '</svg>', dup };
 }
+let LM = null, LML = null, LSIG = '', LTILE = null;
+function leafMap(){
+  if (!window.LF) return false;
+  if (!LM) {
+    $('map').innerHTML = '<div id="lmap"></div>';
+    LM = LF.map('lmap', { zoomControl: false, attributionControl: true, zoomSnap: .25, dragging: false, scrollWheelZoom: false, doubleClickZoom: false, boxZoom: false, keyboard: false, touchZoom: false }).setView([18.2, 103.5], 6);
+    LF.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 17, attribution: 'Esri, Maxar, Earthstar Geographics' }).addTo(LM);
+    LF.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 17 }).addTo(LM);
+    LML = LF.layerGroup().addTo(LM);
+  }
+  return true;
+}
+function renderLeaflet(){
+  leafMap(); LM.invalidateSize();
+  const g = {}; DATA.projects.forEach(p => { const k = (+p.lat).toFixed(3) + ',' + (+p.lng).toFixed(3); (g[k] = g[k] || []).push(p); });
+  const pos = {}; let dup = 0;
+  Object.values(g).forEach(a => a.forEach((p, i) => {
+    let la = +p.lat || 17.9757, ln = +p.lng || 102.6331;
+    if (a.length > 1 || p.noGeo) { dup++; const ang = i * 2.39996, r = i === 0 && a.length === 1 ? 0 : .06 * Math.sqrt(i + .6); la += Math.sin(ang) * r; ln += Math.cos(ang) * r; }
+    pos[p.id] = [la, ln];
+  }));
+  LML.clearLayers();
+  DATA.projects.slice().sort((a, b) => b.kWp - a.kWp).forEach(p => {
+    const sv = sevOf(p.id), r = Math.max(9, Math.min(26, 6 + Math.sqrt(p.kWp) * .5)), c = STC[p.status] || '#34d399', sel = SPOTL[SPOT] === p.id, W = r * 2;
+    const html = `<div class="tvm${sel ? ' sel' : ''}" data-id="${esc(p.id)}" style="width:${W}px;height:${W}px">`
+      + (sv === 'critical' || sv === 'warning' ? `<div class="rg" style="width:${W}px;height:${W}px;border-color:${sv === 'critical' ? '#f87171' : '#fbbf24'}"></div>` : '')
+      + `<div class="d" style="width:${W}px;height:${W}px;background:${c};line-height:${W - 6}px;font-size:${Math.round(r * 1.1)}px;box-sizing:border-box">${sv === 'critical' ? '!' : ''}</div></div>`;
+    const m = LF.marker(pos[p.id], { icon: LF.divIcon({ className: '', html, iconSize: [W, W], iconAnchor: [r, r] }), zIndexOffset: sel ? 1000 : 0 }).addTo(LML);
+    if (seg(p) === 'utility' || sv === 'critical' || sel) m.bindTooltip(esc(p.name), { permanent: true, direction: 'right', offset: [r + 4, 0], className: 'tvl' });
+  });
+  const sig = DATA.projects.map(p => p.id).sort().join('|');
+  if (sig !== LSIG) {
+    LSIG = sig; const pts = DATA.projects.map(p => pos[p.id]);
+    if (pts.length === 1) LM.setView(pts[0], 12); else LM.fitBounds(LF.latLngBounds(pts), { padding: [110, 110], maxZoom: 13, animate: false });
+  }
+  return dup;
+}
 function renderMap(){
-  const m = mapSvg(); $('map').innerHTML = m.svg;
-  $('geow').textContent = m.dup ? t('geo')(DATA.projects.filter(p => p.noGeo).length || m.dup) : '';
+  let dup = 0;
+  if (MAPT === 'sat' && window.LF) { try { dup = renderLeaflet(); } catch (e) { console.error(e); MAPT = 'svg'; } }
+  if (MAPT !== 'sat' || !window.LF) { LM = null; LML = null; LSIG = ''; const m = mapSvg(); $('map').innerHTML = m.svg; dup = m.dup; }
+  $('geow').textContent = dup ? t('geo')(DATA.projects.filter(p => p.noGeo).length || dup) : '';
   $('mlegend').innerHTML = `<i style="background:#34d399"></i>${t('OPERATE')}<i style="background:#fbbf24"></i>${t('PARTIAL')}<i style="background:#f87171"></i>${t('STOPPED')}<br><span style="color:var(--dim)">● ${LANG === 'lo' ? 'ຂະໜາດຈຸດ = ກຳລັງຕິດຕັ້ງ' : 'dot size = installed kWp'}</span>`;
 }
 
@@ -492,17 +544,18 @@ function applyFilter(reset){
   renderAll();
 }
 const ST_T = {
-  lo: { ttl: 'ຕັ້ງຄ່າການສະແດງ', grp: 'ກຸ່ມທີ່ສະແດງ', all: 'ທັງໝົດ', ut: 'Utility · Solar Farm', rf: 'Rooftop (C&I + ເຮືອນ)', cy: 'ສະຫຼັບອັດຕະໂນມັດ Utility ↔ Rooftop', pj: 'ເລືອກໂຄງການທີ່ຈະສະແດງ', tm: 'ເວລາສະແດງ', rot: 'ປ່ຽນໂຄງການເດັ່ນທຸກໆ', gs: 'ສະຫຼັບກຸ່ມທຸກໆ', sec: 'ວິນາທີ', sa: 'ເລືອກທັງໝົດ', sn: 'ເອົາອອກທັງໝົດ', cl: 'ປິດ', note: 'ຄ່າທີ່ຕັ້ງຈະຖືກຈື່ໄວ້ໃນຈໍນີ້. ກົດ S ເພື່ອເປີດ/ປິດ.', set: 'ຕັ້ງຄ່າ' },
-  en: { ttl: 'Display settings', grp: 'Show group', all: 'All', ut: 'Utility · Solar Farm', rf: 'Rooftop (C&I + Residential)', cy: 'Auto-alternate Utility ↔ Rooftop', pj: 'Choose projects to display', tm: 'Display time', rot: 'Change spotlight every', gs: 'Switch group every', sec: 'sec', sa: 'Select all', sn: 'Clear all', cl: 'Close', note: 'Settings are remembered on this screen. Press S to open/close.', set: 'settings' }
+  lo: { ttl: 'ຕັ້ງຄ່າການສະແດງ', grp: 'ກຸ່ມທີ່ສະແດງ', all: 'ທັງໝົດ', ut: 'Utility · Solar Farm', rf: 'Rooftop (C&I + ເຮືອນ)', cy: 'ສະຫຼັບອັດຕະໂນມັດ Utility ↔ Rooftop', pj: 'ເລືອກໂຄງການທີ່ຈະສະແດງ', tm: 'ເວລາສະແດງ', rot: 'ປ່ຽນໂຄງການເດັ່ນທຸກໆ', gs: 'ສະຫຼັບກຸ່ມທຸກໆ', sec: 'ວິນາທີ', sa: 'ເລືອກທັງໝົດ', sn: 'ເອົາອອກທັງໝົດ', cl: 'ປິດ', mp: 'ແຜນທີ່', msat: '🛰️ ດາວທຽມ (Google Earth style)', msvg: '🗺️ ແຜນທີ່ລາວ (ອອບໄລນ໌)', note: 'ຄ່າທີ່ຕັ້ງຈະຖືກຈື່ໄວ້ໃນຈໍນີ້. ກົດ S ເພື່ອເປີດ/ປິດ.', set: 'ຕັ້ງຄ່າ' },
+  en: { ttl: 'Display settings', grp: 'Show group', all: 'All', ut: 'Utility · Solar Farm', rf: 'Rooftop (C&I + Residential)', cy: 'Auto-alternate Utility ↔ Rooftop', pj: 'Choose projects to display', tm: 'Display time', rot: 'Change spotlight every', gs: 'Switch group every', sec: 'sec', sa: 'Select all', sn: 'Clear all', cl: 'Close', mp: 'Map', msat: '🛰️ Satellite (Earth style)', msvg: '🗺️ Laos map (offline)', note: 'Settings are remembered on this screen. Press S to open/close.', set: 'settings' }
 };
 function openSt(){ STOPEN = true; renderSt(); $('st').hidden = false; }
 function closeSt(){ STOPEN = false; $('st').hidden = true; }
-function saveSt(){ lss('group', GRP); lss('hide', [...HIDE]); lss('rot', ROT); lss('gsec', GSEC); }
+function saveSt(){ lss('group', GRP); lss('hide', [...HIDE]); lss('rot', ROT); lss('gsec', GSEC); lss('map', MAPT); }
 function renderSt(){
   const T = ST_T[LANG], ps = RAW ? RAW.projects.slice().sort((a, b) => (isUtil(b) - isUtil(a)) || b.kWp - a.kWp) : [];
   const sel = (id, arr, cur) => `<select id="${id}" style="background:var(--glass);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:.35rem .6rem;font-size:1rem;font-family:inherit">${arr.map(v => `<option value="${v}"${v === cur ? ' selected' : ''}>${v}</option>`).join('')}</select>`;
   $('stb').innerHTML = `<h3>⚙ ${T.ttl}<span class="x"><button class="sb" data-act="stclose">${T.cl} ✕</button></span></h3>
     <h4>${T.grp}</h4><div class="srow">${[['all', T.all], ['utility', T.ut], ['rooftop', T.rf], ['cycle', T.cy]].map(([k, l]) => `<button class="sb${GRP === k ? ' on' : ''}" data-grp="${k}">${l}</button>`).join('')}</div>
+    <h4>${T.mp}</h4><div class="srow">${[['sat', T.msat], ['svg', T.msvg]].map(([k, l]) => `<button class="sb${MAPT === k ? ' on' : ''}" data-map="${k}">${l}</button>`).join('')}</div>
     <h4>${T.pj} (${ps.length - ps.filter(p => HIDE.has(p.id)).length}/${ps.length})</h4>
     <div class="srow" style="margin-bottom:.6rem"><button class="sb" data-act="sall">${T.sa}</button><button class="sb" data-act="snone">${T.sn}</button></div>
     <div class="pjl">${ps.map(p => `<div class="pj${HIDE.has(p.id) ? ' off' : ''}" data-pid="${esc(p.id)}"><span class="bx">${HIDE.has(p.id) ? '' : '✓'}</span><span class="tag ${seg(p)}">${t(seg(p))}</span><span class="nm">${esc(p.name)}</span></div>`).join('')}</div>
@@ -511,8 +564,9 @@ function renderSt(){
 }
 document.addEventListener('click', e => {
   if (e.target.id === 'st') return closeSt();
-  const b = e.target.closest('#st [data-grp],#st [data-pid],#st [data-act]'); if (!b) { const gb = e.target.closest('#gear'); if (gb) openSt(); return; }
-  if (b.dataset.grp) { GRP = b.dataset.grp; CYC = 0; }
+  const b = e.target.closest('#st [data-grp],#st [data-map],#st [data-pid],#st [data-act]'); if (!b) { const gb = e.target.closest('#gear'); if (gb) openSt(); return; }
+  if (b.dataset.map) { MAPT = b.dataset.map; LM = null; LML = null; LSIG = ''; }
+  else if (b.dataset.grp) { GRP = b.dataset.grp; CYC = 0; }
   else if (b.dataset.pid) { HIDE.has(b.dataset.pid) ? HIDE.delete(b.dataset.pid) : HIDE.add(b.dataset.pid); }
   else if (b.dataset.act === 'stclose') return closeSt();
   else if (b.dataset.act === 'sall') HIDE.clear();
