@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="lo">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b6b4a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>Solar Dashboard · Thavysub</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Lao:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
+<script src="config.js"></script>
+<style>
+:root{
+  --bg:#eef3f1; --card:#fff; --ink:#14221b; --mut:#62736a; --line:#dde6e1; --soft:#f4f8f6;
+  --pri:#0b6b4a; --pri2:#e3f3ec; --acc:#2f80c9;
+  --ok:#168a4a; --warn:#d98200; --bad:#cf3b2f; --off:#7b8790;
+  --ok-bg:#e1f4e8; --warn-bg:#fff1d6; --bad-bg:#fde4e0;
+  --shadow:0 1px 2px rgba(10,40,30,.06),0 8px 24px rgba(10,40,30,.06);
+  --r:16px;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0b1411; --card:#13201b; --ink:#e6efe9; --mut:#9db1a6; --line:#233630; --soft:#192a24;
+  --pri:#35c58b; --pri2:#15332a; --acc:#6ab0f0;
+  --ok:#43c779; --warn:#f0a43a; --bad:#ff7a6b; --off:#90a0a8;
+  --ok-bg:#12341f; --warn-bg:#3a2b0c; --bad-bg:#3d1713; --shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.3);}}
+:root[data-theme="dark"]{
+  --bg:#0b1411; --card:#13201b; --ink:#e6efe9; --mut:#9db1a6; --line:#233630; --soft:#192a24;
+  --pri:#35c58b; --pri2:#15332a; --acc:#6ab0f0;
+  --ok:#43c779; --warn:#f0a43a; --bad:#ff7a6b; --off:#90a0a8;
+  --ok-bg:#12341f; --warn-bg:#3a2b0c; --bad-bg:#3d1713; --shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.3);}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:'Noto Sans Lao',system-ui,sans-serif;font-size:14px;line-height:1.45}
+[hidden]{display:none!important}
+button{font:inherit;color:inherit;cursor:pointer}
+.num{font-variant-numeric:tabular-nums}
+/* header */
+.top{position:sticky;top:0;z-index:30;background:var(--card);border-bottom:1px solid var(--line);padding:max(8px,env(safe-area-inset-top)) 16px 8px;display:flex;align-items:center;gap:12px}
+.top img{height:34px}
+.top h1{font-size:17px;margin:0;font-weight:800;letter-spacing:.2px}
+.top .sub{font-size:11.5px;color:var(--mut)}
+.top .sp{flex:1}
+.pill{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:4px 10px;font-size:12px;font-weight:600;background:var(--soft);border:1px solid var(--line)}
+.pill.demo{background:var(--warn-bg);color:var(--warn);border-color:transparent}
+.pill.live{background:var(--ok-bg);color:var(--ok);border-color:transparent}
+.ib{position:relative;border:1px solid var(--line);background:var(--card);border-radius:12px;width:38px;height:38px;display:grid;place-items:center;font-size:17px}
+.ib .bd{position:absolute;top:-5px;right:-5px;background:var(--bad);color:#fff;border-radius:999px;font-size:10.5px;font-weight:700;min-width:18px;height:18px;display:grid;place-items:center;padding:0 4px}
+.back{color:var(--pri);text-decoration:none;font-size:13px;font-weight:600;white-space:nowrap}
+main{max-width:1320px;margin:0 auto;padding:14px 16px 40px}
+/* cards */
+.card{background:var(--card);border-radius:var(--r);box-shadow:var(--shadow);padding:16px;border:1px solid var(--line)}
+.card h2{font-size:15px;margin:0 0 2px;font-weight:700}
+.card .hint{font-size:12px;color:var(--mut);margin:0 0 10px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.sp{flex:1}
+/* kpis */
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(178px,1fr));gap:12px;margin-bottom:14px}
+.kpi{padding:14px 16px}
+.kpi .l{font-size:12px;color:var(--mut);font-weight:600}
+.kpi .v{font-size:27px;font-weight:800;line-height:1.15;margin-top:2px}
+.kpi .v small{font-size:13px;font-weight:600;color:var(--mut);margin-left:3px}
+.kpi .s{font-size:12px;color:var(--mut);margin-top:3px}
+.segbar{display:flex;height:8px;border-radius:99px;overflow:hidden;margin-top:8px;background:var(--line)}
+.segbar i{display:block;height:100%}
+.d-up{color:var(--ok);font-weight:700}.d-dn{color:var(--bad);font-weight:700}.d-0{color:var(--mut);font-weight:700}
+/* filters */
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 12px}
+.chip{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:7px 14px;font-weight:600;font-size:13px}
+.chip.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+:root[data-theme="dark"] .chip.on,:root:not([data-theme="light"]) .chip.on{color:#06231a}
+.chip .c{opacity:.75;font-weight:500;margin-left:4px}
+.dotk{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+/* grid */
+.g2{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:14px;margin-bottom:14px}
+.g1{margin-bottom:14px}
+@media(max-width:900px){.g2{grid-template-columns:1fr}.top .sub{display:none}}
+#map{height:480px;border-radius:12px;overflow:hidden;background:var(--soft);border:1px solid var(--line)}
+@media(max-width:600px){#map{height:340px}.top{gap:8px;padding-left:10px;padding-right:10px}.top img{display:none}.top h1{font-size:15px}.pill{font-size:11px;padding:3px 8px}
+  .kpis{grid-template-columns:1fr 1fr;gap:8px}.kpi{padding:12px}.kpi .v{font-size:22px}main{padding:10px 10px 40px}.card{padding:12px}}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--mut);margin-top:8px}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+/* markers */
+.mk{display:grid;place-items:center;color:#fff;font-weight:800;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35);font-size:12px}
+.mk.OPERATE{background:var(--ok);border-radius:50%}
+.mk.PARTIAL{background:var(--warn);border-radius:6px;transform:rotate(45deg)}
+.mk.PARTIAL b{transform:rotate(-45deg);display:block}
+.mk.STOPPED{background:var(--bad);border-radius:3px}
+.mk.sel{outline:3px solid var(--acc);outline-offset:2px}
+.leaflet-popup-content{font-family:'Noto Sans Lao',system-ui,sans-serif;font-size:13px;margin:12px 14px}
+.pp b{font-size:14px}.pp .m{color:#62736a;font-size:12px}
+.pp button{margin-top:8px;border:0;background:#0b6b4a;color:#fff;border-radius:8px;padding:6px 10px;font-weight:600}
+.fbmap{position:relative;width:100%;height:100%}
+/* ranking */
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:0;background:var(--card);padding:6px 11px;font-size:12.5px;font-weight:600;color:var(--mut)}
+.seg button.on{background:var(--pri2);color:var(--pri)}
+#rank{max-height:430px;overflow:auto;margin-top:8px}
+.rk{display:grid;grid-template-columns:26px 1fr auto;gap:8px;align-items:center;padding:9px 6px;border-radius:10px;border:0;background:none;width:100%;text-align:left}
+.rk:hover,.rk.on{background:var(--soft)}
+.rk.on{outline:2px solid var(--acc)}
+.rk .n{width:24px;height:24px;border-radius:50%;background:var(--soft);display:grid;place-items:center;font-size:12px;font-weight:700;color:var(--mut)}
+.rk:nth-child(-n+3) .n{background:var(--pri2);color:var(--pri)}
+.rk .t{font-weight:600;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rk .bar2{height:7px;background:var(--line);border-radius:99px;margin-top:5px;overflow:hidden}
+.rk .bar2 i{display:block;height:100%;border-radius:99px;background:var(--pri)}
+.rk .val{text-align:right;font-weight:700}
+.rk .val small{display:block;font-weight:600;font-size:11.5px}
+.tag{font-size:10.5px;font-weight:700;border-radius:6px;padding:1px 6px;margin-left:6px;vertical-align:1px}
+.tag.utility{background:#e3effb;color:#1f6db5}.tag.ci{background:#efe7fa;color:#7a3fb5}.tag.res{background:#fdeede;color:#b7650f}
+:root[data-theme="dark"] .tag.utility,:root:not([data-theme="light"]) .tag.utility{background:#173149;color:#8cc4f5}
+:root[data-theme="dark"] .tag.ci,:root:not([data-theme="light"]) .tag.ci{background:#2a1f3d;color:#c7a4f0}
+:root[data-theme="dark"] .tag.res,:root:not([data-theme="light"]) .tag.res{background:#3b2a15;color:#f0b980}
+/* chart */
+select,input[type=month]{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:7px 10px}
+.btn{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:7px 12px;font-weight:600;font-size:13px}
+.btn.pri{background:var(--pri);color:#fff;border-color:var(--pri)}
+:root[data-theme="dark"] .btn.pri,:root:not([data-theme="light"]) .btn.pri{color:#06231a}
+.chartwrap{position:relative;margin-top:6px}
+#chart svg{width:100%;height:auto;display:block}
+.tip{position:absolute;pointer-events:none;background:#14221b;color:#fff;border-radius:8px;padding:6px 9px;font-size:12px;white-space:nowrap;transform:translate(-50%,-110%);z-index:5}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:10px}
+.stats div{background:var(--soft);border-radius:12px;padding:9px 12px}
+.stats b{display:block;font-size:17px}.stats span{font-size:11.5px;color:var(--mut)}
+/* deep */
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:8px 0 12px;overflow-x:auto}
+.tabs button{border:0;background:none;padding:9px 14px;font-weight:600;color:var(--mut);border-bottom:3px solid transparent;white-space:nowrap}
+.tabs button.on{color:var(--pri);border-color:var(--pri)}
+.ivrow{display:grid;grid-template-columns:62px 1fr 78px 64px;gap:10px;align-items:center;padding:5px 0;font-size:13px}
+.ivrow .b{height:16px;background:var(--line);border-radius:6px;position:relative}
+.ivrow .b i{display:block;height:100%;border-radius:6px}
+.ivrow .b u{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--ink);opacity:.55}
+.hm{overflow-x:auto}
+.hmr{display:flex;align-items:center;gap:3px;margin-bottom:3px}
+.hmr .lb{width:50px;flex:none;font-size:11.5px;color:var(--mut);font-weight:600}
+.hc{width:22px;height:22px;flex:none;border-radius:5px;border:0;padding:0;font-size:9px;font-weight:700;color:#fff;display:grid;place-items:center}
+.hc.sel{outline:3px solid var(--acc);outline-offset:1px}
+.hc.na{background:transparent;border:1px dashed var(--line)}
+.scale{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--mut);margin-top:10px;flex-wrap:wrap}
+.scale i{display:inline-block;width:20px;height:12px;border-radius:3px}
+#sdet{margin-top:12px;background:var(--soft);border-radius:12px;padding:12px 14px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;font-size:11.5px;color:var(--mut);font-weight:600;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.sv{display:inline-block;border-radius:6px;font-size:11.5px;font-weight:700;padding:2px 8px}
+.sv.critical{background:var(--bad-bg);color:var(--bad)}.sv.warning{background:var(--warn-bg);color:var(--warn)}.sv.info{background:var(--soft);color:var(--mut)}
+.tw{overflow-x:auto}
+/* alarms */
+.al{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:10px 4px;border-bottom:1px solid var(--line)}
+.al:last-child{border-bottom:0}
+.al .ic{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;font-size:17px}
+.al .ic.critical{background:var(--bad-bg)}.al .ic.warning{background:var(--warn-bg)}.al .ic.info{background:var(--soft)}
+.al.ack{opacity:.55}
+.al small{color:var(--mut)}
+a.lk{color:var(--pri);font-weight:600;text-decoration:none}
+/* modal */
+.mod{position:fixed;inset:0;z-index:90;background:rgba(5,15,10,.55);display:grid;place-items:center;padding:16px;backdrop-filter:blur(2px)}
+.mbox{background:var(--card);border-radius:20px;max-width:520px;width:100%;padding:20px;box-shadow:0 20px 60px rgba(0,0,0,.4);border-top:6px solid var(--bad);max-height:86vh;overflow:auto;animation:pop .25s ease}
+@keyframes pop{from{transform:translateY(14px) scale(.97);opacity:0}to{transform:none;opacity:1}}
+@media(prefers-reduced-motion:reduce){.mbox{animation:none}}
+.mbox h3{margin:0 0 4px;font-size:18px}
+.empty{color:var(--mut);padding:18px;text-align:center}
+.foot{text-align:center;color:var(--mut);font-size:12px;margin-top:18px}
+</style>
+</head>
+<body>
+<header class="top">
+  <img src="logo.png" alt="">
+  <div><h1>Solar Dashboard</h1><div class="sub" id="asof">—</div></div>
+  <div class="sp"></div>
+  <a class="back" href="tv.html" title="ໂໝດຈໍ TV" style="font-size:12.5px">📺 TV</a>
+  <span class="pill demo" id="modeP" style="white-space:nowrap">Demo</span>
+  <button class="ib" id="bell" title="ແຈ້ງເຕືອນ" onclick="openAlarmModal(true)">🔔<span class="bd" id="bellN" hidden>0</span></button>
+  <button class="ib" title="ໂຫຼດໃໝ່" onclick="refresh()">⟳</button>
+</header>
+
+<main>
+  <section class="kpis" id="kpis"></section>
+
+  <div class="bar" id="segChips"></div>
+
+  <div class="g2">
+    <section class="card">
+      <div class="row"><div><h2>ແຜນທີ່ໂຄງການ</h2><p class="hint" style="margin:0">ຂະໜາດຈຸດ = ກຳລັງຕິດຕັ້ງ · ແຕະຈຸດເພື່ອເບິ່ງລາຍລະອຽດ</p></div>
+        <div class="sp"></div>
+        <div class="seg" id="stFilter"></div></div>
+      <div id="map" style="margin-top:10px"></div>
+      <div class="legend">
+        <span><i class="dotk" style="background:var(--ok)"></i>✓ ກຳລັງຜະລິດ</span>
+        <span><i class="dotk" style="background:var(--warn);border-radius:3px;transform:rotate(45deg)"></i>! ຜະລິດບາງສ່ວນ</span>
+        <span><i class="dotk" style="background:var(--bad);border-radius:2px"></i>✕ ຢຸດຜະລິດ</span>
+      </div>
+    </section>
+    <section class="card">
+      <div class="row"><div><h2>ຈັດອັນດັບການຜະລິດ</h2><p class="hint" style="margin:0" id="rkHint"></p></div></div>
+      <div class="seg" id="rkMetric" style="margin-top:10px"></div>
+      <div id="rank"></div>
+    </section>
+  </div>
+
+  <section class="card g1" id="secChart">
+    <div class="row">
+      <div><h2>ການຜະລິດລາຍວັນ</h2><p class="hint" style="margin:0" id="chHint"></p></div>
+      <div class="sp"></div>
+      <select id="chScope" onchange="SEL=this.value||null;renderAll()"></select>
+      <div class="row" style="gap:4px">
+        <button class="btn" onclick="monthGo(-1)" aria-label="ເດືອນກ່ອນ">‹</button>
+        <b id="chMonth" style="min-width:110px;text-align:center"></b>
+        <button class="btn" onclick="monthGo(1)" aria-label="ເດືອນຕໍ່ໄປ">›</button>
+      </div>
+      <button class="btn pri" onclick="exportDaily()">⬇ Export CSV</button>
+    </div>
+    <div class="chartwrap"><div id="chart"></div><div class="tip" id="tip" hidden></div></div>
+    <div class="legend"><span><i class="dotk" style="background:var(--pri);border-radius:2px"></i>ເດືອນທີ່ເລືອກ (kWh/ວັນ)</span><span><i class="dotk" style="background:var(--mut);height:3px;border-radius:0;vertical-align:3px"></i>ເດືອນກ່ອນ (ວັນດຽວກັນ)</span></div>
+    <div class="stats" id="chStats"></div>
+  </section>
+
+  <section class="card g1" id="secDeep">
+    <div class="row">
+      <div><h2>ວິເຄາະເຊີງເລິກ · Inverter / String</h2><p class="hint" style="margin:0">ປຽບທຽບການຜະລິດພາຍໃນໂຄງການ ແລະ ທຽບອາທິດກ່ອນ ເພື່ອຊ່ວຍທີມ O&amp;M ຫາສາເຫດ</p></div>
+      <div class="sp"></div>
+      <select id="dpProj" onchange="DEEP=this.value;SDET=null;renderDeep()"></select>
+    </div>
+    <div class="tabs" id="dpTabs"></div>
+    <div id="dpBody"></div>
+  </section>
+
+  <section class="card g1" id="secAlarm">
+    <div class="row"><div><h2>ແຈ້ງເຕືອນ · Alarm</h2><p class="hint" style="margin:0" id="alHint"></p></div></div>
+    <div id="alList"></div>
+  </section>
+  <div class="foot" id="foot"></div>
+</main>
+
+<div class="mod" id="alModal" hidden role="dialog" aria-modal="true"><div class="mbox" id="alBox"></div></div>
+<div class="mod" id="lgModal" hidden><div class="mbox" style="border-top-color:var(--pri)">
+  <h3>ໃສ່ລະຫັດເຂົ້າເບິ່ງ</h3><p class="hint">ລະຫັດທີ່ຜູ້ດູແລຕັ້ງໄວ້ (SOLAR_VIEW_CODE)</p>
+  <input id="lgP" type="password" placeholder="ລະຫັດ" style="width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:inherit">
+  <div id="lgM" style="color:var(--bad);min-height:20px;font-size:13px;margin:6px 0"></div>
+  <button class="btn pri" style="width:100%" onclick="doLogin()">ເຂົ້າສູ່ລະບົບ</button></div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script>
+/* ======================================================================
+ *  ຕັ້ງຄ່າ (ແກ້ໄຂໄດ້)
+ * ====================================================================== */
+const CFG = {
+  UTILITY_MIN_KWP: 1000,     // ≥ 1 MWp = Solar Farm (Utility)
+  RES_MAX_KWP: 30,           // ≤ 30 kWp = Residential, ລະຫວ່າງ 30 kWp – 1 MWp = C&I
+  PEER_WARN: 0.85,           // String ຕ່ຳກວ່າ 85% ຂອງຄ່າກາງໃນໂຄງການ = ເຝົ້າລະວັງ
+  PEER_CRIT: 0.5,
+  WEEK_DROP: 0.90,           // ຕົກລົງ > 10% ທຽບອາທິດກ່ອນ (ປັບຕາມອາກາດ) = ເຝົ້າລະວັງ
+  REFRESH_MS: 5 * 60 * 1000
+};
+const SEGS = { utility: ['Utility · Solar Farm', '#2f80c9'], ci: ['C&I Rooftop', '#8e5bd0'], res: ['Residential', '#e38a2b'] };
+const STS = { OPERATE: 'ກຳລັງຜະລິດ', PARTIAL: 'ຜະລິດບາງສ່ວນ', STOPPED: 'ຢຸດຜະລິດ' };
+const LMON = ['ມັງກອນ','ກຸມພາ','ມີນາ','ເມສາ','ພຶດສະພາ','ມິຖຸນາ','ກໍລະກົດ','ສິງຫາ','ກັນຍາ','ຕຸລາ','ພະຈິກ','ທັນວາ'];
+const MODE = new URLSearchParams(location.search).get('live') === '1' ? 'live' : 'demo';
+
+/* ======================================================================
+ *  ຮູບແບບຂໍ້ມູນ (ແຫຼ່ງຂໍ້ມູນຈິງ Solis ຕ້ອງສົ່ງຮູບແບບນີ້ — ເບິ່ງ genDemo ເປັນຕົວຢ່າງ)
+ *  DATA = { asOf:ISO, projects:[{ id,name,place,kWp,acKW,lat,lng,status,powerKW,todayKWh,
+ *           daily:{'YYYY-MM-DD':kWh}, inverters:[{ id,kWp,status,powerKW,
+ *           strings:[{ n,kWp,vDC,iDC,powerKW,wk:[14 ຄ່າ kWh ລາຍວັນ ຈາກ 14 ມື້ກ່ອນ → ມື້ວານ] }] }] }],
+ *           alarms:[{ id,pid,device,level:'critical|warning|info',msg,time }] }
+ * ====================================================================== */
+const $ = id => document.getElementById(id);
+const pad = n => String(n).padStart(2, '0');
+const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const fmt = (v, d = 0) => Number(v).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+const fmtE = kWh => kWh >= 1e6 ? [fmt(kWh / 1e6, 2), 'GWh'] : kWh >= 1e4 ? [fmt(kWh / 1e3, 1), 'MWh'] : [fmt(kWh, 0), 'kWh'];
+const fmtP = kW => kW >= 1000 ? [fmt(kW / 1000, 2), 'MW'] : [fmt(kW, 0), 'kW'];
+const median = a => { const s = a.filter(x => isFinite(x)).sort((x, y) => x - y); if (!s.length) return 0; const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+const sum = a => a.reduce((x, y) => x + y, 0);
+const seg = p => p.kWp >= CFG.UTILITY_MIN_KWP ? 'utility' : p.kWp > CFG.RES_MAX_KWP ? 'ci' : 'res';
+const LS = { get(k, d){ try { const v = localStorage.getItem(k); return v === null ? d : v; } catch(e){ return d; } }, set(k, v){ try { localStorage.setItem(k, v); } catch(e){} } };
+
+/* ======================================================================
+ *  ຂໍ້ມູນຕົວຢ່າງ (demo) — ຄ່າຈຳລອງ ບໍ່ແມ່ນຂໍ້ມູນຈິງ; ພິກັດ ແລະ ໂຄງການ Rooftop ເປັນຕົວຢ່າງ
+ * ====================================================================== */
+function rng(seed){ return function(){ seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function genDemo(){
+  const now = new Date(); const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const dateAgo = n => { const d = new Date(today); d.setDate(d.getDate() - n); return d; };
+  const N = 75, R = rng(7);
+  const W = []; for (let i = 0; i < N; i++){ const r = rng(1000 + i)(); W[i] = r < .14 ? .45 + r * 2 : .86 + (r - .14) * .17; }   // ປັດໄຈອາກາດ (0.45–1.0)
+  // [id, ຊື່, ສະຖານທີ່, kWp, AC kW, lat, lng, [[inv, ຈຳນວນ string]], fault[], offline[]]
+  const def = [
+    ['NAMPA', 'Nampa Solar Farm', 'ຕົວຢ່າງພິກັດ', 3610, 3000, 19.12, 102.55, [['INV01',24],['INV02',24],['INV03',24],['INV04',24],['INV05',24],['INV06',24],['INV07',28],['INV08',28],['INV09',26]],
+      [{ inv: 'INV07', st: 12, f: 0, since: 9 }, { inv: 'INV02', st: 5, f: .72, since: 40 }, { inv: 'INV04', st: 19, f: .8, since: 5 }], []],
+    ['PHONSAVANH', 'Phonsavanh Solar Farm', 'ຜ່ອນສະຫວັນ', 2410, 2000, 19.45, 103.19, [['INV01',25],['INV02',24],['INV03',26],['INV04',26],['INV05',24],['INV06',26]],
+      [{ inv: 'INV03', st: 8, f: .55, since: 6 }], [{ inv: 'INV05', since: 2 }]],
+    ['THABOK', 'Thabok Solar Farm', 'ຕົວຢ່າງພິກັດ', 3000, 2500, 18.42, 102.62, [['INV01',20],['INV02',24],['INV03',24],['INV04',24],['INV05',24],['INV06',24],['INV07',24],['INV08',24]],
+      [{ inv: 'INV03', st: 7, f: .5, since: 4 }, { inv: 'INV06', st: 14, f: .86, since: 30 }], []],
+    ['CI1', 'ໂຮງງານ A (C&I)', 'ວຽງຈັນ', 480, 400, 17.97, 102.63, [['INV01',12],['INV02',12]], [], []],
+    ['CI2', 'ຫ້າງສັບພະສິນຄ້າ B (C&I)', 'ວຽງຈັນ', 250, 200, 17.93, 102.60, [['INV01',10]], [{ inv: 'INV01', st: 4, f: .78, since: 12 }], []],
+    ['CI3', 'ໂຮງແຮມ C (C&I)', 'ຫຼວງພະບາງ', 120, 100, 19.89, 102.14, [['INV01',6]], [], []],
+    ['CI4', 'ໂຮງງານນ້ຳດື່ມ D (C&I)', 'ສະຫວັນນະເຂດ', 600, 500, 16.56, 104.75, [['INV01',16],['INV02',16]], [], [{ inv: 'INV01', since: 0 }, { inv: 'INV02', since: 0 }]],
+    ['RS1', 'ບ້ານພັກ 1 (Residential)', 'ວຽງຈັນ', 10, 8, 17.99, 102.65, [['INV01',2]], [], []],
+    ['RS2', 'ບ້ານພັກ 2 (Residential)', 'ປາກເຊ', 15, 12, 15.12, 105.80, [['INV01',3]], [], []],
+    ['RS3', 'ບ້ານພັກ 3 (Residential)', 'ຫຼວງພະບາງ', 8, 6, 19.86, 102.12, [['INV01',2]], [], []]
+  ];
+  const Y0 = 4.7, SUN = h => Math.max(0, Math.sin(Math.PI * (h - 6.2) / 11.6));
+  const HOUR = 11.5, FRAC = .3;   // ເວລາຈຳລອງ 11:30, ຜະລິດສະສົມມື້ນີ້ ~30% ຂອງວັນ
+  const projects = [], alarms = [];
+  def.forEach((d, pi) => {
+    const [id, name, place, kWp, ac, lat, lng, cfg, faults, offl] = d;
+    const rr = rng(100 + pi), tot = sum(cfg.map(c => c[1])), sk = kWp / tot;
+    const sf = (inv, n, ago) => { let f = 1;
+      const base = 0.985 + rng(pi * 1000 + inv.charCodeAt(3) * 37 + n)() * 0.03; f *= base;
+      faults.forEach(x => { if (x.inv === inv && x.st === n && ago <= x.since) f *= x.f; });
+      offl.forEach(o => { if (o.inv === inv && ago <= o.since) f = 0; });
+      return f; };
+    const daily = {};
+    const invs = cfg.map(([iv, ns]) => {
+      const strings = []; for (let n = 1; n <= ns; n++){
+        const wk = []; for (let a = 14; a >= 1; a--) wk.push(sk * Y0 * .9 * W[a] * sf(iv, n, a));
+        const pw = sk * .86 * SUN(HOUR) * W[0] * sf(iv, n, 0);
+        const v = pw > 0 ? 24 * 33 * (.985 - .01 * W[0]) : 0;
+        strings.push({ n, kWp: sk, vDC: v, iDC: v ? pw * 1000 / v : 0, powerKW: pw, wk });
+      }
+      const status = offl.some(o => o.inv === iv && o.since >= 0) ? 'OFFLINE' : 'OK';
+      return { id: iv, kWp: ns * sk, status, powerKW: sum(strings.map(s => s.powerKW)), strings };
+    });
+    for (let a = 0; a < N; a++){ let e = 0; cfg.forEach(([iv, ns]) => { for (let n = 1; n <= ns; n++) e += sk * Y0 * .9 * W[a] * sf(iv, n, a); });
+      daily[iso(dateAgo(a))] = Math.round(e * (a === 0 ? FRAC : 1)); }
+    const off = invs.filter(i => i.status === 'OFFLINE').length;
+    const status = off === invs.length ? 'STOPPED' : off ? 'PARTIAL' : 'OPERATE';
+    const powerKW = Math.min(ac, sum(invs.map(i => i.powerKW)));
+    projects.push({ id, name, place, kWp, acKW: ac, lat, lng, status, powerKW, todayKWh: daily[iso(today)], daily, inverters: invs });
+    const at = h => { const t = new Date(today); t.setHours(h, Math.floor(rr() * 50)); return t.toISOString(); };
+    invs.filter(i => i.status === 'OFFLINE').forEach(i => alarms.push({ id: `${id}-${i.id}-off`, pid: id, device: i.id, level: 'critical',
+      msg: status === 'STOPPED' ? 'Grid fault — Inverter ຕັດການເຊື່ອມຕໍ່ ທັງລະບົບຢຸດຜະລິດ' : 'Inverter ອອບລາຍ / ຢຸດເຮັດວຽກ (ບໍ່ມີຂໍ້ມູນ)', time: at(8 + pi % 2) }));
+    faults.forEach(x => { if (x.since > 14) return;
+      alarms.push({ id: `${id}-${x.inv}-${x.st}`, pid: id, device: `${x.inv}-ST${pad(x.st)}`, level: x.f === 0 ? 'critical' : x.f < .7 ? 'warning' : 'info',
+        msg: x.f === 0 ? 'String ບໍ່ມີກະແສ (0 A) — ສົງໄສ Fuse ຂາດ / ສາຍ DC ຫຼຸດ' : `String ຜະລິດຕ່ຳກວ່າໝູ່ ~${Math.round((1 - x.f) * 100)}%`, time: at(7 + pi % 3) }); });
+  });
+  alarms.push({ id: 'NAMPA-soil', pid: 'NAMPA', device: 'ທັງໂຄງການ', level: 'info', msg: 'Yield ຄ່ອຍໆຕົກ 3% ໃນ 3 ອາທິດ — ພິຈາລະນາລ້າງແຜງຕາມແຜນ O&M', time: new Date(today.getTime() + 7 * 36e5).toISOString() });
+  const asOf = new Date(today); asOf.setHours(11, 30);
+  return { asOf: asOf.toISOString(), projects, alarms };
+}
+
+/* ======================================================================
+ *  ແຫຼ່ງຂໍ້ມູນ
+ * ====================================================================== */
+let DATA = null, CRED = null;
+try { CRED = JSON.parse(localStorage.getItem('u') || 'null'); } catch(e){}
+async function loadData(){
+  if (MODE === 'demo') return genDemo();
+  if (typeof API_URL === 'undefined' || !/^https:/.test(API_URL)) throw new Error('ຍັງບໍ່ໄດ້ຕັ້ງ API_URL ໃນ config.js');
+  const res = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: 'solar.dashboard', args: [], cred: CRED || {} }) });
+  const r = await res.json();
+  if (!r.ok){ if (/ລະຫັດ/.test(r.error || '')){ CRED = null; $('lgModal').hidden = false; } throw new Error(r.error || 'ຜິດພາດ'); }
+  return r.data;
+}
+function doLogin(){
+  const code = $('lgP').value.trim();
+  if (!code){ $('lgM').textContent = 'ໃສ່ລະຫັດ'; return; }
+  CRED = { code }; LS.set('u', JSON.stringify(CRED)); $('lgModal').hidden = true; refresh();
+}
+
+/* ======================================================================
+ *  ການຄຳນວນ
+ * ====================================================================== */
+let SEGF = 'all', STF = 'all', SEL = null, DEEP = null, TAB = 'low', LOWN = 10, LOWSC = 'all', METRIC = 'today', MONTH = null, SDET = null, map = null, layer = null;
+const projOf = id => DATA.projects.find(p => p.id === id);
+const visible = () => DATA.projects.filter(p => (SEGF === 'all' || seg(p) === SEGF) && (STF === 'all' || p.status === STF));
+const monthSum = (p, y, m, upto) => { let s = 0; const last = new Date(y, m + 1, 0).getDate(); for (let d = 1; d <= Math.min(upto || last, last); d++) s += p.daily[`${y}-${pad(m + 1)}-${pad(d)}`] || 0; return s; };
+function stats(p){
+  const t = new Date(DATA.asOf), y = t.getFullYear(), m = t.getMonth(), d = t.getDate();
+  const pm = new Date(y, m - 1, 1);
+  const mtd = monthSum(p, y, m, d), prev = monthSum(p, pm.getFullYear(), pm.getMonth(), d);
+  return { today: p.todayKWh, mtd, prev, delta: prev ? (mtd / prev - 1) : null, yieldMtd: mtd / p.kWp, yieldToday: p.todayKWh / p.kWp };
+}
+const dHtml = d => d === null ? '<span class="d-0">—</span>' : `<span class="${d > .005 ? 'd-up' : d < -.005 ? 'd-dn' : 'd-0'}">${d > .005 ? '▲' : d < -.005 ? '▼' : '■'} ${fmt(Math.abs(d) * 100, 1)}%</span>`;
+function strWeek(s){ const tw = sum(s.wk.slice(7)), lw = sum(s.wk.slice(0, 7)); return { tw, lw, ty: tw / s.kWp, ly: lw / s.kWp }; }
+function analyse(p){   // ວິເຄາະ string ເຂົ້າ watchlist
+  const ss = []; p.inverters.forEach(i => i.strings.forEach(s => ss.push({ inv: i, s, w: strWeek(s) })));
+  const mT = median(ss.map(x => x.w.ty)), mL = median(ss.map(x => x.w.ly)), out = [];
+  ss.forEach(x => { x.peer = mT ? x.w.ty / mT : 1; x.chg = x.w.ly > 0 && mL > 0 ? (x.w.ty / x.w.ly) / (mT / mL) : null; });
+  p.inverters.forEach(i => { if (i.status === 'OFFLINE') out.push({ p, inv: i.id, st: null, level: 'critical', why: 'Inverter ອອບລາຍ — ບໍ່ມີການຜະລິດ', hint: 'ກວດສະຖານະ Inverter, Breaker AC, ການສື່ສານ (Data logger)', tw: sum(i.strings.map(s => strWeek(s).tw)), lw: sum(i.strings.map(s => strWeek(s).lw)), pct: null }); });
+  ss.filter(x => x.inv.status !== 'OFFLINE').forEach(x => {
+    const lowPeer = x.peer < CFG.PEER_WARN, drop = x.chg !== null && x.chg < CFG.WEEK_DROP;
+    if (!lowPeer && !drop) return;
+    const crit = x.peer < CFG.PEER_CRIT;
+    let hint = x.peer < .1 ? 'ເບິ່ງ Fuse / ສາຍ DC / ຂົ້ວ MC4 ຫຼຸດ ຫຼື ຂາດ' : x.peer < .75 ? 'ສົງໄສແຜງເສຍ / Bypass diode / ເງົາບັງ / MC4 ຕິດຕໍ່ບໍ່ດີ' : lowPeer ? 'ສົງໄສຝຸ່ນ / ເງົາບັງ / ແຜງເສື່ອມ — ວັດ IV Curve ປຽບທຽບ' : 'ເລີ່ມຕົກ — ຕິດຕາມຕໍ່ ແລະ ກວດຫຼັງອາທິດໜ້າ';
+    out.push({ p, inv: x.inv.id, st: x.s.n, level: crit ? 'critical' : lowPeer ? 'warning' : 'info',
+      why: lowPeer ? `ຕ່ຳກວ່າຄ່າກາງຂອງໂຄງການ ${fmt((1 - x.peer) * 100, 0)}%` : `ຕົກລົງ ${fmt((1 - x.chg) * 100, 0)}% ທຽບອາທິດກ່ອນ (ປັບຕາມອາກາດ)`,
+      hint, tw: x.w.tw, lw: x.w.lw, pct: x.peer });
+  });
+  return { ss, mT, mL, watch: out };
+}
+
+
+/* ---------- ຈັດອັນດັບ Inverter / String ທີ່ຜະລິດຕ່ຳສຸດ (ທຽບຄ່າກາງພາຍໃນໂຄງການດຽວກັນ) ---------- */
+function lowRank(){
+  const inv = [], str = [];
+  DATA.projects.forEach(p => {
+    const A = analyse(p);
+    const rows = p.inverters.map(i => { const w = i.strings.map(strWeek); return { i, off: i.status === 'OFFLINE', ty: sum(w.map(x => x.tw)) / i.kWp, ly: sum(w.map(x => x.lw)) / i.kWp, loss0: 0 }; });
+    const live = rows.filter(r => !r.off), mT = median(live.map(r => r.ty)), mL = median(live.map(r => r.ly));
+    if (rows.length >= 2 && mT) rows.forEach(r => { const ratio = r.off ? 0 : r.ty / mT, lr = mL ? r.ly / mL : null;
+      inv.push({ p, inv: r.i.id, off: r.off, y: r.ty, med: mT, ratio, lastRatio: lr, loss: Math.max(0, mT - (r.off ? 0 : r.ty)) * r.i.kWp, tag: r.off ? 'off' : ratio < .9 ? (lr !== null && lr < .9 ? 'persist' : 'new') : 'ok' }); });
+    if (A.ss.length >= 4 && A.mT) A.ss.forEach(x => { if (x.inv.status === 'OFFLINE') return;
+      const lr = A.mL ? x.w.ly / A.mL : null;
+      str.push({ p, inv: x.inv.id, st: x.s.n, y: x.w.ty, med: A.mT, ratio: x.peer, lastRatio: lr, chg: x.chg, tw: x.w.tw, lw: x.w.lw,
+        loss: Math.max(0, A.mT - x.w.ty) * x.s.kWp, tag: x.peer < .9 ? (lr !== null && lr < .9 ? 'persist' : 'new') : 'ok' }); });
+  });
+  const by = (a, b) => a.ratio - b.ratio || b.loss - a.loss;
+  return { inverters: inv.sort(by), strings: str.sort(by) };
+}
+
+/* ======================================================================
+ *  ສະແດງຜົນ
+ * ====================================================================== */
+function renderAll(){ renderKpis(); renderChips(); renderMap(); renderRank(); renderChart(); renderDeep(); renderAlarms(); }
+function renderKpis(){
+  const all = DATA.projects, v = visible(), tot = sum(v.map(p => p.kWp)), segs = { utility: 0, ci: 0, res: 0 };
+  v.forEach(p => segs[seg(p)] += p.kWp);
+  const nOp = v.filter(p => p.status === 'OPERATE').length, nPa = v.filter(p => p.status === 'PARTIAL').length, nSt = v.filter(p => p.status === 'STOPPED').length;
+  const pw = sum(v.map(p => p.powerKW)), ac = sum(v.map(p => p.acKW));
+  const td = sum(v.map(p => p.todayKWh)), st = v.map(stats), mtd = sum(st.map(s => s.mtd)), prev = sum(st.map(s => s.prev));
+  const e1 = fmtE(td), e2 = fmtE(mtd), p1 = fmtP(pw);
+  $('kpis').innerHTML = `
+   <div class="card kpi"><div class="l">ກຳລັງຕິດຕັ້ງລວມ</div><div class="v num">${fmt(tot / 1000, 2)}<small>MWp</small></div>
+     <div class="segbar">${Object.keys(segs).map(k => `<i style="width:${tot ? segs[k] / tot * 100 : 0}%;background:${SEGS[k][1]}" title="${SEGS[k][0]}"></i>`).join('')}</div>
+     <div class="s">${Object.keys(segs).filter(k => segs[k]).map(k => `<span style="color:${SEGS[k][1]}">●</span> ${k === 'utility' ? 'Utility' : k === 'ci' ? 'C&amp;I' : 'Res.'} ${fmt(segs[k] / 1000, 2)}`).join(' · ')}</div></div>
+   <div class="card kpi"><div class="l">ສະຖານະໂຄງການ (${v.length})</div><div class="v num" style="color:var(--ok)">${nOp}<small>ກຳລັງຜະລິດ</small></div>
+     <div class="s">${nPa ? `<span style="color:var(--warn)">! ບາງສ່ວນ ${nPa}</span> · ` : ''}${nSt ? `<span style="color:var(--bad)">✕ ຢຸດ ${nSt}</span>` : '<span>ບໍ່ມີໂຄງການຢຸດ</span>'}</div></div>
+   <div class="card kpi"><div class="l">ກຳລັງຜະລິດຕອນນີ້</div><div class="v num">${p1[0]}<small>${p1[1]}</small></div>
+     <div class="segbar"><i style="width:${ac ? Math.min(100, pw / ac * 100) : 0}%;background:var(--pri)"></i></div><div class="s">${ac ? fmt(pw / ac * 100, 0) : 0}% ຂອງກຳລັງ AC ${fmt(ac / 1000, 2)} MW</div></div>
+   <div class="card kpi"><div class="l">ພະລັງງານມື້ນີ້</div><div class="v num">${e1[0]}<small>${e1[1]}</small></div><div class="s">ສະສົມຮອດ ${new Date(DATA.asOf).toTimeString().slice(0, 5)}</div></div>
+   <div class="card kpi"><div class="l">ພະລັງງານເດືອນນີ້</div><div class="v num">${e2[0]}<small>${e2[1]}</small></div><div class="s">ທຽບເດືອນກ່ອນ (ຊ່ວງວັນດຽວກັນ) ${dHtml(prev ? mtd / prev - 1 : null)}</div></div>
+   <div class="card kpi"><div class="l">Yield ເດືອນນີ້</div><div class="v num">${tot ? fmt(mtd / tot, 1) : 0}<small>kWh/kWp</small></div><div class="s">ເປັນທຳຕໍ່ຂະໜາດ — ໃຊ້ທຽບທຸກໂຄງການ</div></div>`;
+}
+function renderChips(){
+  const cnt = k => DATA.projects.filter(p => k === 'all' || seg(p) === k).length;
+  $('segChips').innerHTML = [['all', 'ທັງໝົດ'], ['utility', 'Utility · Solar Farm (≥1 MW)'], ['ci', 'C&I Rooftop'], ['res', 'Residential']].map(([k, l]) =>
+    `<button class="chip ${SEGF === k ? 'on' : ''}" onclick="SEGF='${k}';SEL=null;renderAll()">${esc(l)}<span class="c">${cnt(k)}</span></button>`).join('');
+  $('stFilter').innerHTML = [['all', 'ທັງໝົດ'], ['OPERATE', '✓ ຜະລິດ'], ['PARTIAL', '! ບາງສ່ວນ'], ['STOPPED', '✕ ຢຸດ']].map(([k, l]) =>
+    `<button class="${STF === k ? 'on' : ''}" onclick="STF='${k}';SEL=null;renderAll()">${l}</button>`).join('');
+}
+/* --- ແຜນທີ່ --- */
+function markerHtml(p){ const sz = Math.round(Math.max(18, Math.min(40, 12 + Math.sqrt(p.kWp) * .5))); const g = p.status === 'OPERATE' ? '✓' : p.status === 'PARTIAL' ? '!' : '✕';
+  return { sz, html: `<div class="mk ${p.status} ${SEL === p.id ? 'sel' : ''}" style="width:${sz}px;height:${sz}px"><b>${g}</b></div>` }; }
+function popupHtml(p){ const s = stats(p), e = fmtE(p.todayKWh), pw = fmtP(p.powerKW);
+  return `<div class="pp"><b>${esc(p.name)}</b><div class="m">${esc(p.place || '')} · ${SEGS[seg(p)][0]}</div>
+   <div style="margin-top:6px">${fmt(p.kWp, 0)} kWp · <b>${STS[p.status]}</b></div>
+   <div>ຕອນນີ້ ${pw[0]} ${pw[1]} · ມື້ນີ້ ${e[0]} ${e[1]}</div><div>ເດືອນນີ້ທຽບເດືອນກ່ອນ ${dHtml(s.delta)}</div>
+   <button onclick="pick('${p.id}')">ເບິ່ງລາຍລະອຽດ ▸</button></div>`; }
+function renderMap(){
+  const v = visible(), box = $('map');
+  if (typeof L === 'undefined'){ renderFallbackMap(v); return; }
+  if (!map){
+    map = L.map(box, { zoomControl: true, scrollWheelZoom: false }).setView([18.2, 103.5], 6);
+    const dark = matchMedia('(prefers-color-scheme: dark)').matches || document.documentElement.dataset.theme === 'dark';
+    L.tileLayer(`https://{s}.basemaps.cartocdn.com/${dark ? 'dark_all' : 'light_all'}/{z}/{x}/{y}{r}.png`, { maxZoom: 18, attribution: '© OpenStreetMap · © CARTO' }).addTo(map);
+    layer = L.layerGroup().addTo(map);
+  }
+  layer.clearLayers();
+  v.forEach(p => { const m = markerHtml(p); const mk = L.marker([p.lat, p.lng], { icon: L.divIcon({ html: m.html, className: '', iconSize: [m.sz, m.sz], iconAnchor: [m.sz / 2, m.sz / 2] }), title: p.name, zIndexOffset: p.kWp >= CFG.UTILITY_MIN_KWP ? 500 : 0 });
+    mk.bindPopup(popupHtml(p)); mk.on('click', () => { SEL = p.id; syncSel(); }); mk.addTo(layer); });
+  if (v.length){ if (SEL && projOf(SEL)) map.flyTo([projOf(SEL).lat, projOf(SEL).lng], Math.max(map.getZoom(), 8), { duration: .6 });
+    else map.fitBounds(L.latLngBounds(v.map(p => [p.lat, p.lng])).pad(.4), { maxZoom: 9 }); }
+  setTimeout(() => map.invalidateSize(), 50);
+}
+function renderFallbackMap(v){   // ໃຊ້ເມື່ອໂຫຼດ Leaflet ບໍ່ໄດ້ (ບໍ່ມີອິນເຕີເນັດ)
+  const W = 600, H = 480, la0 = 13.8, la1 = 22.6, lo0 = 100, lo1 = 108;
+  const X = lo => (lo - lo0) / (lo1 - lo0) * W, Y = la => H - (la - la0) / (la1 - la0) * H;
+  let s = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:100%;background:var(--soft)" role="img" aria-label="ແຜນທີ່ຈຳລອງ">`;
+  for (let la = 14; la <= 22; la += 2) s += `<line x1="0" x2="${W}" y1="${Y(la)}" y2="${Y(la)}" stroke="var(--line)"/><text x="4" y="${Y(la) - 3}" font-size="10" fill="var(--mut)">${la}°N</text>`;
+  for (let lo = 100; lo <= 108; lo += 2) s += `<line y1="0" y2="${H}" x1="${X(lo)}" x2="${X(lo)}" stroke="var(--line)"/><text y="${H - 4}" x="${X(lo) + 3}" font-size="10" fill="var(--mut)">${lo}°E</text>`;
+  s += `<text x="${W / 2}" y="22" text-anchor="middle" font-size="11" fill="var(--mut)">ໂຫຼດແຜນທີ່ບໍ່ໄດ້ (ກວດອິນເຕີເນັດ) — ສະແດງຕຳແໜ່ງແບບຫຍໍ້</text>`;
+  v.forEach(p => { const m = markerHtml(p), c = p.status === 'OPERATE' ? 'var(--ok)' : p.status === 'PARTIAL' ? 'var(--warn)' : 'var(--bad)', r = m.sz / 2, g = p.status === 'OPERATE' ? '✓' : p.status === 'PARTIAL' ? '!' : '✕';
+    s += `<g style="cursor:pointer" onclick="pick('${p.id}')"><title>${esc(p.name)} · ${STS[p.status]}</title>${p.status === 'OPERATE' ? `<circle cx="${X(p.lng)}" cy="${Y(p.lat)}" r="${r}" fill="${c}" stroke="#fff" stroke-width="2"/>` : `<rect x="${X(p.lng) - r}" y="${Y(p.lat) - r}" width="${r * 2}" height="${r * 2}" rx="3" fill="${c}" stroke="#fff" stroke-width="2" ${p.status === 'PARTIAL' ? `transform="rotate(45 ${X(p.lng)} ${Y(p.lat)})"` : ''}/>`}
+      <text x="${X(p.lng)}" y="${Y(p.lat) + 4}" text-anchor="middle" font-size="12" font-weight="800" fill="#fff">${g}</text>
+      <text x="${X(p.lng) + r + 4}" y="${Y(p.lat) + 4}" font-size="11" fill="var(--ink)">${esc(p.name.replace(/ \(.*/, ''))}</text></g>`; });
+  $('map').innerHTML = s + '</svg>';
+}
+/* --- ຈັດອັນດັບ --- */
+function renderRank(){
+  const v = visible();
+  $('rkMetric').innerHTML = [['today', 'ມື້ນີ້'], ['month', 'ເດືອນນີ້'], ['yield', 'Yield (kWh/kWp)']].map(([k, l]) => `<button class="${METRIC === k ? 'on' : ''}" onclick="METRIC='${k}';renderRank()">${l}</button>`).join('');
+  $('rkHint').textContent = METRIC === 'yield' ? 'ເຮັດໃຫ້ເປັນທຳ: ປຽບທຽບໂຄງການຂະໜາດຕ່າງກັນ' : 'ຈາກຜະລິດສູງສຸດ → ໜ້ອຍສຸດ · ▲▼ = ທຽບເດືອນກ່ອນ (ຊ່ວງວັນດຽວກັນ)';
+  const rows = v.map(p => { const s = stats(p); return { p, s, val: METRIC === 'today' ? s.today : METRIC === 'month' ? s.mtd : s.yieldMtd }; }).sort((a, b) => b.val - a.val);
+  const mx = Math.max(1, ...rows.map(r => r.val));
+  $('rank').innerHTML = rows.length ? rows.map((r, i) => { const e = METRIC === 'yield' ? [fmt(r.val, 1), 'kWh/kWp'] : fmtE(r.val);
+    return `<button class="rk ${SEL === r.p.id ? 'on' : ''}" onclick="pickToggle('${r.p.id}')"><span class="n">${i + 1}</span>
+      <span style="min-width:0"><span class="t">${esc(r.p.name)}<span class="tag ${seg(r.p)}">${seg(r.p) === 'utility' ? 'Utility' : seg(r.p) === 'ci' ? 'C&amp;I' : 'Res.'}</span></span>
+      <div class="bar2"><i style="width:${r.val / mx * 100}%;${r.p.status === 'STOPPED' ? 'background:var(--bad)' : r.p.status === 'PARTIAL' ? 'background:var(--warn)' : ''}"></i></div></span>
+      <span class="val num">${e[0]} <span style="font-size:11px;color:var(--mut)">${e[1]}</span><small>${dHtml(r.s.delta)}</small></span></button>`; }).join('') : '<div class="empty">ບໍ່ມີໂຄງການຕາມຕົວກອງ</div>';
+}
+function pick(id){ SEL = id; DEEP = id; SDET = null; syncSel(); }
+function pickToggle(id){ if (SEL === id){ SEL = null; renderMap(); renderRank(); renderChart(); } else pick(id); }
+function syncSel(){ renderMap(); renderRank(); renderChart(); if (SEL){ DEEP = SEL; SDET = null; renderDeep(); } }
+/* --- ແຜນວາດແທ່ງລາຍວັນ --- */
+function monthGo(n){ MONTH = new Date(MONTH.getFullYear(), MONTH.getMonth() + n, 1); renderChart(); }
+function chartSeries(){
+  const scope = SEL ? [projOf(SEL)] : visible(); const y = MONTH.getFullYear(), m = MONTH.getMonth(), last = new Date(y, m + 1, 0).getDate();
+  const pm = new Date(y, m - 1, 1), pl = new Date(pm.getFullYear(), pm.getMonth() + 1, 0).getDate(), asOf = iso(new Date(DATA.asOf));
+  const cur = [], prev = [];
+  for (let d = 1; d <= last; d++){ const ds = `${y}-${pad(m + 1)}-${pad(d)}`;
+    cur.push(ds > asOf || !scope.length ? null : sum(scope.map(p => p.daily[ds] || 0)));
+    prev.push(d <= pl ? (sum(scope.map(p => p.daily[`${pm.getFullYear()}-${pad(pm.getMonth() + 1)}-${pad(d)}`] || 0)) || null) : null); }
+  return { scope, cur, prev, y, m, last };
+}
+function renderChart(){
+  const t = new Date(DATA.asOf); if (!MONTH) MONTH = new Date(t.getFullYear(), t.getMonth(), 1);
+  const sc = $('chScope'); sc.innerHTML = `<option value="">ທຸກໂຄງການ (ຕາມຕົວກອງ)</option>` + DATA.projects.map(p => `<option value="${p.id}" ${SEL === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
+  const S = chartSeries(); $('chMonth').textContent = `${LMON[S.m]} ${S.y}`;
+  $('chHint').textContent = (SEL ? projOf(SEL).name : `${S.scope.length} ໂຄງການ`) + ' · ແຕະແທ່ງເພື່ອເບິ່ງຄ່າ · ມື້ນີ້ເປັນຄ່າສະສົມບາງສ່ວນ';
+  const vals = S.cur.concat(S.prev).filter(x => x !== null), mx = Math.max(1, ...vals) * 1.1;
+  const W = 1000, H = 300, L0 = 52, B0 = 28, T0 = 10, w = (W - L0 - 8) / S.last, ph = H - B0 - T0;
+  const Y = v => T0 + ph - v / mx * ph; let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="ແຜນວາດແທ່ງການຜະລິດລາຍວັນ">`;
+  const step = niceStep(mx / 4); for (let v = 0; v <= mx; v += step){ s += `<line x1="${L0}" x2="${W - 4}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L0 - 6}" y="${Y(v) + 4}" text-anchor="end" font-size="11" fill="var(--mut)">${v >= 1000 ? fmt(v / 1000, v % 1000 ? 1 : 0) + 'k' : v}</text>`; }
+  S.cur.forEach((v, i) => { const x = L0 + i * w; if (v !== null) s += `<rect x="${x + w * .14}" y="${Y(v)}" width="${w * .72}" height="${Math.max(0, T0 + ph - Y(v))}" rx="3" fill="var(--pri)" data-i="${i}"/>`;
+    if (S.last <= 31 && (i % 2 === 0 || S.last < 16)) s += `<text x="${x + w / 2}" y="${H - 10}" text-anchor="middle" font-size="11" fill="var(--mut)">${i + 1}</text>`; });
+  const pts = S.prev.map((v, i) => v === null ? null : [L0 + i * w + w / 2, Y(v)]).filter(Boolean);
+  if (pts.length) s += `<polyline points="${pts.map(p => p.join(',')).join(' ')}" fill="none" stroke="var(--mut)" stroke-width="2" stroke-dasharray="5 4"/>`;
+  s += S.cur.map((v, i) => `<rect x="${L0 + i * w}" y="0" width="${w}" height="${H - B0}" fill="transparent" data-i="${i}"/>`).join('') + '</svg>';
+  $('chart').innerHTML = s;
+  const tip = $('tip'), svg = $('chart').querySelector('svg');
+  svg.querySelectorAll('rect[fill="transparent"]').forEach(r => { const f = ev => { const i = +r.dataset.i, c = S.cur[i], p = S.prev[i], rb = r.getBoundingClientRect(), wb = $('chart').getBoundingClientRect();
+      tip.hidden = false; tip.style.left = (rb.left - wb.left + rb.width / 2) + 'px'; tip.style.top = Math.max(30, (rb.top - wb.top + 40)) + 'px';
+      tip.innerHTML = `${i + 1} ${LMON[S.m]}<br><b>${c === null ? 'ບໍ່ມີຂໍ້ມູນ' : fmt(c) + ' kWh'}</b>${p !== null ? `<br><span style="opacity:.75">ເດືອນກ່ອນ ${fmt(p)} kWh</span>` : ''}`; };
+    r.addEventListener('mouseenter', f); r.addEventListener('click', f); r.addEventListener('mouseleave', () => tip.hidden = true); });
+  const got = S.cur.filter(x => x !== null), total = sum(got), n = got.length, avg = n ? total / n : 0, best = n ? got.indexOf(Math.max(...got)) : -1;
+  const prevSame = sum(S.prev.slice(0, n)), kwp = sum(S.scope.map(p => p.kWp));
+  $('chStats').innerHTML = `<div><b class="num">${fmt(total)}</b><span>ລວມເດືອນ (kWh)</span></div><div><b class="num">${fmt(avg)}</b><span>ສະເລ່ຍ/ວັນ (kWh)</span></div>
+    <div><b class="num">${best >= 0 ? `${best + 1} · ${fmt(got[best])}` : '—'}</b><span>ວັນສູງສຸດ (ວັນທີ · kWh)</span></div>
+    <div><b class="num">${kwp && n ? fmt(total / kwp / n, 2) : '—'}</b><span>Yield ສະເລ່ຍ (kWh/kWp/ວັນ)</span></div>
+    <div><b>${prevSame ? dHtml(total / prevSame - 1) : '—'}</b><span>ທຽບເດືອນກ່ອນ (${n} ມື້ດຽວກັນ)</span></div>`;
+}
+function niceStep(x){ const p = Math.pow(10, Math.floor(Math.log10(x || 1))), f = x / p; return (f < 1.5 ? 1 : f < 3.5 ? 2 : f < 7.5 ? 5 : 10) * p; }
+/* --- Export CSV --- */
+function dl(name, rows){ const csv = '﻿' + rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
+function exportDaily(){
+  const S = chartSeries(), ps = S.scope, ym = `${S.y}-${pad(S.m + 1)}`;
+  const rows = [['ວັນທີ', ...ps.map(p => p.name + ' (kWh)'), 'ລວມ (kWh)', 'ເດືອນກ່ອນ-ລວມ (kWh)']];
+  for (let d = 1; d <= S.last; d++){ const ds = `${ym}-${pad(d)}`; if (S.cur[d - 1] === null) continue;
+    rows.push([ds, ...ps.map(p => p.daily[ds] || 0), S.cur[d - 1], S.prev[d - 1] === null ? '' : S.prev[d - 1]]); }
+  rows.push([]); rows.push(['ກຳລັງຕິດຕັ້ງ (kWp)', ...ps.map(p => p.kWp), sum(ps.map(p => p.kWp))]);
+  dl(`solar_daily_${ym}.csv`, rows);
+}
+/* --- ວິເຄາະເຊີງເລິກ --- */
+const TABS = [['low', '🔻 ຜະລິດຕ່ຳສຸດ'], ['inv', '⚡ ປຽບທຽບ Inverter'], ['str', '🔲 ແຜນທີ່ຄວາມຮ້ອນ String'], ['watch', '🔎 ລາຍການເຝົ້າລະວັງ (ລາຍອາທິດ)']];
+function heat(r){   // r = ratio vs median → ສີ (ຕ່ຳ=ແດງ/ສົ້ມ, ປົກກະຕິ=ຂຽວ)
+  if (r === null) return 'var(--off)'; if (r < .05) return '#7a1f17'; if (r < .5) return '#cf3b2f'; if (r < .75) return '#e2681f'; if (r < .85) return '#e39a1a'; if (r < .95) return '#9cbb3c'; return r > 1.04 ? '#0d7a4c' : '#2c9a5f'; }
+function renderDeep(){
+  const ds = $('dpProj'); if (!DEEP || !projOf(DEEP)) DEEP = (DATA.projects.find(p => seg(p) === 'utility' && p.inverters.length) || DATA.projects[0]).id;
+  ds.innerHTML = DATA.projects.filter(p => p.inverters.some(i => i.strings.length)).map(p => `<option value="${p.id}" ${p.id === DEEP ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
+  $('dpTabs').innerHTML = TABS.map(([k, l]) => `<button class="${TAB === k ? 'on' : ''}" onclick="TAB='${k}';renderDeep()">${l}${k === 'watch' ? ` <span class="sv warning">${DATA.projects.reduce((a, p) => a + analyse(p).watch.length, 0)}</span>` : ''}</button>`).join('');
+  const p = projOf(DEEP), A = analyse(p), body = $('dpBody');
+
+  if (TAB === 'low'){
+    const R = lowRank(), f = x => LOWSC === 'all' || x.p.id === DEEP, I = R.inverters.filter(f).filter(x => x.ratio < .95).slice(0, LOWN), S = R.strings.filter(f).filter(x => x.ratio < .95).slice(0, LOWN);
+    const tg = t => t === 'off' ? '<span class="sv critical">ອອບລາຍ</span>' : t === 'persist' ? '<span class="sv critical">ຕໍ່ເນື່ອງ 2 ອາທິດ</span>' : t === 'new' ? '<span class="sv warning">ໃໝ່ອາທິດນີ້</span>' : '';
+    const pc = r => `<b style="color:${r < .5 ? 'var(--bad)' : r < .85 ? 'var(--warn)' : 'var(--ink)'}">${fmt(r * 100, 0)}%</b>`;
+    const bar = r => `<div style="height:8px;background:var(--line);border-radius:9px;min-width:70px"><i style="display:block;height:100%;width:${Math.min(100, r * 100)}%;border-radius:9px;background:${r < .5 ? 'var(--bad)' : r < .85 ? 'var(--warn)' : 'var(--pri)'}"></i></div>`;
+    const go = (x) => `<a class="lk" href="#" onclick="DEEP='${x.p.id}';TAB='str';SDET=${x.st ? `{i:'${x.inv}',n:${x.st}}` : 'null'};renderDeep();return false">ກວດ</a>`;
+    body.innerHTML = `<div class="row" style="margin-bottom:6px"><p class="hint" style="margin:0;flex:1;min-width:240px">ຈັດຕາມ % ຂອງຄ່າກາງ (Yield 7 ມື້ ທຽບ Inverter/String ອື່ນໃນໂຄງການດຽວກັນ) · ຕ່ຳສຸດຢູ່ເທິງ · "ສູນເສຍ" = ພະລັງງານທີ່ຂາດຕໍ່ອາທິດ ທຽບຄ່າກາງ ໃຊ້ຈັດລຳດັບຄວາມສຳຄັນ</p>
+      <div class="seg"><button class="${LOWSC === 'all' ? 'on' : ''}" onclick="LOWSC='all';renderDeep()">ທຸກໂຄງການ</button><button class="${LOWSC === 'one' ? 'on' : ''}" onclick="LOWSC='one';renderDeep()">ສະເພາະທີ່ເລືອກ</button></div>
+      <div class="seg"><button class="${LOWN === 10 ? 'on' : ''}" onclick="LOWN=10;renderDeep()">10 ອັນດັບ</button><button class="${LOWN === 25 ? 'on' : ''}" onclick="LOWN=25;renderDeep()">25</button></div>
+      <button class="btn" onclick="exportLow()">⬇ Export CSV</button></div>
+      <h3 style="margin:12px 0 4px;font-size:15px">⚡ Inverter ທີ່ຜະລິດຕ່ຳສຸດ</h3>` +
+      (I.length ? `<div class="tw"><table><thead><tr><th>#</th><th>ໂຄງການ</th><th>Inverter</th><th>% ຂອງຄ່າກາງ</th><th></th><th>Yield 7 ມື້</th><th>ອາທິດກ່ອນ</th><th>ສູນເສຍ/ອາທິດ</th><th>ສະຖານະ</th><th></th></tr></thead><tbody>` +
+      I.map((x, k) => `<tr><td>${k + 1}</td><td>${esc(x.p.name)}</td><td class="num"><b>${x.inv}</b></td><td class="num">${pc(x.ratio)}</td><td style="width:90px">${bar(x.ratio)}</td><td class="num">${fmt(x.y, 1)} <small style="color:var(--mut)">/ ${fmt(x.med, 1)}</small></td><td class="num">${x.lastRatio === null ? '—' : fmt(x.lastRatio * 100, 0) + '%'}</td><td class="num">${fmt(x.loss, 0)} kWh</td><td>${tg(x.tag)}</td><td>${go(x)}</td></tr>`).join('') + '</tbody></table></div>' : '<div class="empty">✓ ບໍ່ມີ Inverter ຜະລິດຕ່ຳກວ່າໝູ່</div>') +
+      `<h3 style="margin:18px 0 4px;font-size:15px">🔲 String ທີ່ຜະລິດຕ່ຳສຸດ</h3>` +
+      (S.length ? `<div class="tw"><table><thead><tr><th>#</th><th>ໂຄງການ</th><th>String</th><th>% ຂອງຄ່າກາງ</th><th></th><th>Yield 7 ມື້</th><th>ອາທິດກ່ອນ</th><th>ສູນເສຍ/ອາທິດ</th><th>ສະຖານະ</th><th></th></tr></thead><tbody>` +
+      S.map((x, k) => `<tr><td>${k + 1}</td><td>${esc(x.p.name)}</td><td class="num"><b>${x.inv}-ST${pad(x.st)}</b></td><td class="num">${pc(x.ratio)}</td><td style="width:90px">${bar(x.ratio)}</td><td class="num">${fmt(x.y, 1)} <small style="color:var(--mut)">/ ${fmt(x.med, 1)}</small></td><td class="num">${x.lastRatio === null ? '—' : fmt(x.lastRatio * 100, 0) + '%'}</td><td class="num">${fmt(x.loss, 1)} kWh</td><td>${tg(x.tag)}</td><td>${go(x)} · <a class="lk" href="projects.html">ລາຍງານ</a></td></tr>`).join('') + '</tbody></table></div>' : '<div class="empty">✓ ບໍ່ມີ String ຜະລິດຕ່ຳກວ່າໝູ່</div>') +
+      `<p class="hint" style="margin-top:10px">ໝາຍເຫດ: String ຂອງ Inverter ທີ່ອອບລາຍບໍ່ຖືກນັບໃນຕາຕະລາງ String (ເບິ່ງຢູ່ຕາຕະລາງ Inverter) · ໂຄງການທີ່ມີ String &lt; 4 ເສັ້ນບໍ່ຖືກປຽບທຽບ</p>`;
+  } else if (TAB === 'inv'){
+    const rows = p.inverters.map(i => { const w = i.strings.map(strWeek), tw = sum(w.map(x => x.tw)), lw = sum(w.map(x => x.lw)); return { i, y: tw / i.kWp, ly: lw / i.kWp, off: i.status === 'OFFLINE' }; });
+    const md = median(rows.filter(r => !r.off).map(r => r.y)), mx = Math.max(1e-9, ...rows.map(r => r.y), md) * 1.08, pm = median(rows.filter(r => !r.off).map(r => r.ly));
+    rows.sort((a, b) => b.y - a.y);
+    body.innerHTML = `<p class="hint">Yield 7 ມື້ຜ່ານມາ (kWh/kWp) ຂອງແຕ່ລະ Inverter ເຮັດໃຫ້ປຽບທຽບກັນໄດ້ແມ່ນວ່າຂະໜາດຕ່າງກັນ · ເສັ້ນຕັ້ງ = ຄ່າກາງຂອງໂຄງການ (${fmt(md, 1)}) · ເລກຂວາ = ປ່ຽນແປງທຽບອາທິດກ່ອນ ປັບຕາມອາກາດ</p>` +
+      rows.map(r => { const ratio = md ? r.y / md : 1, col = r.off ? 'var(--bad)' : ratio < .75 ? 'var(--bad)' : ratio < .9 ? 'var(--warn)' : 'var(--pri)'; const adj = r.ly > 0 && pm > 0 ? (r.y / r.ly) / (md / pm) - 1 : null;
+        return `<div class="ivrow"><b>${r.i.id}</b><div class="b"><i style="width:${r.y / mx * 100}%;background:${col}"></i><u style="left:${md / mx * 100}%"></u></div>
+          <span class="num"><b>${fmt(r.y, 1)}</b> <small style="color:var(--mut)">${r.off ? 'ອອບລາຍ' : fmt(ratio * 100, 0) + '%'}</small></span><span class="num">${adj === null ? '—' : dHtml(adj)}</span></div>`; }).join('');
+  } else if (TAB === 'str'){
+    const mT = A.mT, maxN = Math.max(...p.inverters.map(i => i.strings.length));
+    body.innerHTML = `<p class="hint">ແຕ່ລະຊ່ອງ = 1 String · ສີ = ຜະລິດ 7 ມື້ ທຽບຄ່າກາງຂອງໂຄງການ (ເປັນ kWh/kWp) · ແຕະຊ່ອງເພື່ອເບິ່ງລາຍລະອຽດ</p><div class="hm">` +
+      `<div class="hmr"><span class="lb"></span>${Array.from({ length: maxN }, (_, k) => `<span class="hc na" style="border:0;color:var(--mut);font-weight:600">${k + 1}</span>`).join('')}</div>` +
+      p.inverters.map(i => `<div class="hmr"><span class="lb">${i.id}</span>${Array.from({ length: maxN }, (_, k) => { const s = i.strings[k]; if (!s) return '<span class="hc na"></span>';
+        const r = mT ? strWeek(s).ty / mT : 1, sel = SDET && SDET.i === i.id && SDET.n === s.n;
+        return `<button class="hc ${sel ? 'sel' : ''}" style="background:${heat(r)}" title="${i.id}-ST${pad(s.n)} · ${fmt(r * 100, 0)}%" onclick="SDET={i:'${i.id}',n:${s.n}};renderDeep()">${r < .85 ? (r < .05 ? '✕' : '!') : ''}</button>`; }).join('')}</div>`).join('') + `</div>
+      <div class="scale"><span>ຕ່ຳ</span>${[['#7a1f17', '0%'], ['#cf3b2f', '<50%'], ['#e2681f', '<75%'], ['#e39a1a', '<85%'], ['#9cbb3c', '<95%'], ['#2c9a5f', 'ປົກກະຕິ'], ['#0d7a4c', '>104%']].map(([c, l]) => `<span><i style="background:${c}"></i>${l}</span>`).join('')}<span>· ✕/! = ຕ້ອງກວດ</span></div><div id="sdet" ${SDET ? '' : 'hidden'}></div>`;
+    if (SDET){ const iv = p.inverters.find(x => x.id === SDET.i), s = iv && iv.strings.find(x => x.n === SDET.n); if (s){ const w = strWeek(s), r = mT ? w.ty / mT : 1;
+      const mx2 = Math.max(...s.wk, .001), sp = s.wk.map((v, k) => `<rect x="${k * 14}" y="${40 - v / mx2 * 38}" width="10" height="${v / mx2 * 38}" rx="2" fill="${k >= 7 ? 'var(--pri)' : 'var(--mut)'}"/>`).join('');
+      $('sdet').innerHTML = `<b>${p.name} · ${iv.id}-ST${pad(s.n)}</b> <span class="sv ${r < .5 ? 'critical' : r < .85 ? 'warning' : 'info'}">${fmt(r * 100, 0)}% ຂອງຄ່າກາງ</span>
+        <div class="stats"><div><b class="num">${fmt(s.vDC, 0)} V</b><span>ແຮງດັນ DC</span></div><div><b class="num">${fmt(s.iDC, 1)} A</b><span>ກະແສ DC</span></div><div><b class="num">${fmt(s.powerKW, 2)} kW</b><span>ກຳລັງຕອນນີ້</span></div>
+        <div><b class="num">${fmt(w.tw, 1)} kWh</b><span>7 ມື້ນີ້</span></div><div><b class="num">${fmt(w.lw, 1)} kWh</b><span>7 ມື້ກ່ອນ</span></div></div>
+        <svg viewBox="0 0 196 42" style="width:230px;margin-top:8px" role="img" aria-label="14 ມື້ຜ່ານມາ">${sp}</svg><div style="font-size:11px;color:var(--mut)">14 ມື້ຜ່ານມາ (ຂີ້ເທົາ = ອາທິດກ່ອນ, ຂຽວ = ອາທິດນີ້)</div>`; } }
+  } else {
+    const W = DATA.projects.flatMap(q => analyse(q).watch).sort((a, b) => ({ critical: 0, warning: 1, info: 2 }[a.level] - { critical: 0, warning: 1, info: 2 }[b.level]) || (a.pct ?? 0) - (b.pct ?? 0));
+    body.innerHTML = `<p class="hint">ປຽບທຽບຜະລິດ 7 ມື້ນີ້ ກັບ 7 ມື້ກ່ອນ ແລະ ກັບ String ອື່ນໃນໂຄງການດຽວກັນ (ປັບຕາມອາກາດ ເພື່ອບໍ່ໃຫ້ມື້ຝົນຖືກນັບເປັນຄວາມຜິດປົກກະຕິ) · ເກນ: ຕ່ຳກວ່າຄ່າກາງ &gt; ${Math.round((1 - CFG.PEER_WARN) * 100)}% ຫຼື ຕົກ &gt; ${Math.round((1 - CFG.WEEK_DROP) * 100)}%</p>` +
+      (W.length ? `<div class="tw"><table><thead><tr><th>ລະດັບ</th><th>ໂຄງການ</th><th>ອຸປະກອນ</th><th>ເຫດທີ່ເຝົ້າລະວັງ</th><th>7 ມື້ນີ້</th><th>7 ມື້ກ່ອນ</th><th>ແນວທາງຫາສາເຫດ</th><th></th></tr></thead><tbody>` +
+        W.map(x => `<tr><td><span class="sv ${x.level}">${x.level === 'critical' ? 'ດ່ວນ' : x.level === 'warning' ? 'ເຝົ້າລະວັງ' : 'ຕິດຕາມ'}</span></td><td>${esc(x.p.name)}</td><td class="num"><a class="lk" href="#" onclick="DEEP='${x.p.id}';TAB='str';SDET=${x.st ? `{i:'${x.inv}',n:${x.st}}` : 'null'};renderDeep();return false">${x.inv}${x.st ? '-ST' + pad(x.st) : ''}</a></td>
+          <td>${esc(x.why)}</td><td class="num">${fmt(x.tw, 1)} kWh</td><td class="num">${fmt(x.lw, 1)} kWh</td><td style="min-width:200px">${esc(x.hint)}</td><td><a class="lk" href="projects.html" title="ໄປລາຍງານໃນລະບົບໂຄງການ">ລາຍງານ ▸</a></td></tr>`).join('') + `</tbody></table></div>
+        <div style="margin-top:10px"><button class="btn" onclick="exportWatch()">⬇ Export ລາຍການເຝົ້າລະວັງ (CSV)</button></div>` : '<div class="empty">✓ ບໍ່ພົບລາຍການຜິດປົກກະຕິ</div>');
+  }
+}
+
+function exportLow(){
+  const R = lowRank(), f = x => LOWSC === 'all' || x.p.id === DEEP, tn = { off: 'ອອບລາຍ', persist: 'ຕໍ່ເນື່ອງ 2 ອາທິດ', new: 'ໃໝ່ອາທິດນີ້', ok: '' };
+  dl(`solar_lowest_${iso(new Date(DATA.asOf))}.csv`, [['ປະເພດ', 'ໂຄງການ', 'ອຸປະກອນ', '% ຂອງຄ່າກາງ', 'Yield 7 ມື້ (kWh/kWp)', 'ຄ່າກາງ', '% ອາທິດກ່ອນ', 'ສູນເສຍ/ອາທິດ (kWh)', 'ສະຖານະ'],
+    ...R.inverters.filter(f).map(x => ['Inverter', x.p.name, x.inv, (x.ratio * 100).toFixed(0), x.y.toFixed(2), x.med.toFixed(2), x.lastRatio === null ? '' : (x.lastRatio * 100).toFixed(0), x.loss.toFixed(0), tn[x.tag]]),
+    ...R.strings.filter(f).map(x => ['String', x.p.name, `${x.inv}-ST${pad(x.st)}`, (x.ratio * 100).toFixed(0), x.y.toFixed(2), x.med.toFixed(2), x.lastRatio === null ? '' : (x.lastRatio * 100).toFixed(0), x.loss.toFixed(1), tn[x.tag]])]);
+}
+function exportWatch(){
+  const W = DATA.projects.flatMap(q => analyse(q).watch);
+  dl(`solar_watchlist_${iso(new Date(DATA.asOf))}.csv`, [['ໂຄງການ', 'Inverter', 'String', 'ລະດັບ', 'ເຫດ', '7 ມື້ນີ້ kWh', '7 ມື້ກ່ອນ kWh', 'ແນວທາງ'], ...W.map(x => [x.p.name, x.inv, x.st || '', x.level, x.why, x.tw.toFixed(1), x.lw.toFixed(1), x.hint])]);
+}
+/* --- Alarm --- */
+const ackSet = () => { try { return new Set(JSON.parse(LS.get('sol_ack', '[]'))); } catch(e){ return new Set(); } };
+const LVL = { critical: ['🚨', 'ດ່ວນ'], warning: ['⚠️', 'ເຕືອນ'], info: ['ℹ️', 'ຂໍ້ມູນ'] };
+function activeAlarms(){ const a = ackSet(); return DATA.alarms.filter(x => !a.has(x.id)); }
+function ackAlarm(id){ const a = ackSet(); a.add(id); LS.set('sol_ack', JSON.stringify([...a])); renderAlarms(); if (!$('alModal').hidden) openAlarmModal(false); }
+function ackAll(){ const a = ackSet(); DATA.alarms.forEach(x => a.add(x.id)); LS.set('sol_ack', JSON.stringify([...a])); $('alModal').hidden = true; renderAlarms(); }
+function renderAlarms(){
+  const act = activeAlarms(), crit = act.filter(a => a.level === 'critical').length; $('bellN').hidden = !act.length; $('bellN').textContent = act.length;
+  const order = { critical: 0, warning: 1, info: 2 }, ack = ackSet();
+  const list = DATA.alarms.slice().sort((a, b) => (ack.has(a.id) - ack.has(b.id)) || order[a.level] - order[b.level]);
+  $('alHint').textContent = `${act.length} ລາຍການລໍຖ້າຮັບຊາບ (ດ່ວນ ${crit})`;
+  $('alList').innerHTML = list.length ? list.map(a => { const p = projOf(a.pid), t = new Date(a.time); return `<div class="al ${ack.has(a.id) ? 'ack' : ''}"><div class="ic ${a.level}">${LVL[a.level][0]}</div>
+    <div><b>${esc(p ? p.name : a.pid)}</b> · <span class="num">${esc(a.device)}</span> <span class="sv ${a.level}">${LVL[a.level][1]}</span><br>${esc(a.msg)}<br><small>${pad(t.getHours())}:${pad(t.getMinutes())} · <a class="lk" href="#" onclick="focusAlarm('${a.pid}','${esc(a.device)}');return false">ເບິ່ງ String/Inverter</a> · <a class="lk" href="projects.html">ສ້າງລາຍງານ O&amp;M</a></small></div>
+    ${ack.has(a.id) ? '<small>ຮັບຊາບແລ້ວ ✓</small>' : `<button class="btn" onclick="ackAlarm('${a.id}')">ຮັບຊາບ</button>`}</div>`; }).join('') : '<div class="empty">ບໍ່ມີ Alarm</div>';
+}
+function focusAlarm(pid, dev){ DEEP = pid; TAB = 'str'; const m = /^(INV\d+)-ST(\d+)$/.exec(dev); SDET = m ? { i: m[1], n: +m[2] } : null; renderDeep(); $('secDeep').scrollIntoView({ behavior: 'smooth' }); $('alModal').hidden = true; }
+function openAlarmModal(force){
+  const act = activeAlarms().filter(a => force ? true : a.level === 'critical'); if (!act.length && !force) { $('alModal').hidden = true; return; }
+  const crit = act.filter(a => a.level === 'critical');
+  $('alBox').style.borderTopColor = crit.length ? 'var(--bad)' : 'var(--warn)';
+  $('alBox').innerHTML = `<h3>${crit.length ? '🚨 ມີ Alarm ດ່ວນ ' + crit.length + ' ລາຍການ' : '🔔 ແຈ້ງເຕືອນ'}</h3><p class="hint">ກະລຸນາແຈ້ງທີມ O&amp;M ເພື່ອກວດສອບ ແລະ ແກ້ໄຂ</p>` +
+    (act.length ? act.slice(0, 8).map(a => { const p = projOf(a.pid); return `<div class="al"><div class="ic ${a.level}">${LVL[a.level][0]}</div><div><b>${esc(p ? p.name : a.pid)}</b> · ${esc(a.device)}<br><small style="color:var(--ink)">${esc(a.msg)}</small></div><button class="btn" onclick="focusAlarm('${a.pid}','${esc(a.device)}')">ກວດ</button></div>`; }).join('') + (act.length > 8 ? `<div class="empty">… ແລະ ອີກ ${act.length - 8} ລາຍການ</div>` : '') : '<div class="empty">ບໍ່ມີ Alarm ຄ້າງ ✓</div>') +
+    `<div class="row" style="margin-top:14px"><button class="btn" style="flex:1" onclick="$('alModal').hidden=true">ປິດ</button>${act.length ? '<button class="btn pri" style="flex:1" onclick="ackAll()">ຮັບຊາບທັງໝົດ</button>' : ''}</div>`;
+  $('alModal').hidden = false;
+}
+$('alModal').addEventListener('click', e => { if (e.target.id === 'alModal') $('alModal').hidden = true; });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') $('alModal').hidden = true; });
+
+/* ======================================================================
+ *  ເລີ່ມ
+ * ====================================================================== */
+let first = true;
+async function refresh(){
+  try {
+    DATA = await loadData();
+    $('modeP').className = 'pill ' + (MODE === 'demo' ? 'demo' : 'live'); $('modeP').textContent = MODE === 'demo' ? 'Demo · ຂໍ້ມູນຈຳລອງ' : '● ຂໍ້ມູນຈິງ';
+    const t = new Date(DATA.asOf); $('asof').textContent = `ອັບເດດ ${pad(t.getDate())}/${pad(t.getMonth() + 1)}/${t.getFullYear()} ${pad(t.getHours())}:${pad(t.getMinutes())}`;
+    $('foot').textContent = MODE === 'demo' ? 'ໜ້ານີ້ກຳລັງສະແດງຂໍ້ມູນຈຳລອງເພື່ອເບິ່ງ layout — ເມື່ອເຊື່ອມ Solis API ແລ້ວຈະປ່ຽນເປັນຂໍ້ມູນຈິງ' : 'ຂໍ້ມູນຈາກ SolisCloud ຜ່ານ Apps Script';
+    renderAll();
+    if (first){ first = false; setTimeout(() => openAlarmModal(false), 500); }
+  } catch(e){ $('kpis').innerHTML = `<div class="card" style="grid-column:1/-1">⚠️ ${esc(e.message || e)}</div>`; }
+}
+refresh(); setInterval(refresh, CFG.REFRESH_MS);
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>

@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="lo">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#050d0a">
+<link rel="icon" type="image/png" href="favicon.png">
+<title>Solar Monitor · TV</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=Noto+Sans+Lao:wght@400;600;700;800&display=swap" rel="stylesheet">
+<script src="config.js"></script>
+<style>
+:root{--fs:1;--bg:#050d0a;--ink:#e8f3ee;--mut:#8aa89a;--dim:#5d7a6d;--line:rgba(255,255,255,.08);--glass:rgba(255,255,255,.035);
+  --pri:#34d399;--warn:#fbbf24;--bad:#f87171;--blue:#60a5fa;--vio:#a78bfa;--org:#fb923c}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{font-size:calc(17px * var(--fs))}
+html,body{margin:0;height:100%;background:#020504;overflow:hidden}
+body{font-family:'Inter','Noto Sans Lao',system-ui,sans-serif;color:var(--ink);cursor:none}
+body.cur{cursor:default}
+.num{font-variant-numeric:tabular-nums;font-feature-settings:'tnum'}
+#stage{position:absolute;left:50%;top:50%;width:1920px;height:1080px;transform-origin:center;transform:translate(-50%,-50%) scale(var(--s,1));overflow:hidden;
+  background:radial-gradient(1200px 700px at 30% -10%,#0d2a20 0%,transparent 60%),radial-gradient(900px 700px at 100% 100%,#0a1f2c 0%,transparent 55%),var(--bg)}
+#stage.crit::after{content:'';position:absolute;inset:0;border:3px solid var(--bad);border-radius:0;pointer-events:none;animation:blink 1.4s infinite;z-index:40}
+@keyframes blink{50%{opacity:.25}}
+.card{background:var(--glass);border:1px solid var(--line);border-radius:22px;padding:18px 22px;backdrop-filter:blur(6px);position:relative;min-height:0}
+.card h2{margin:0 0 .5rem;font-size:.95rem;font-weight:600;color:var(--mut);display:flex;align-items:center;gap:.5rem;letter-spacing:.2px}
+.card h2 .r{margin-left:auto;font-weight:500;color:var(--dim);font-size:.85rem}
+/* header */
+#hd{position:absolute;left:28px;right:28px;top:18px;height:70px;display:flex;align-items:center;gap:20px}
+#hd img{height:46px;background:#fff;border-radius:12px;padding:4px 12px}
+#hd h1{margin:0;font-size:1.75rem;font-weight:800;letter-spacing:-.3px;line-height:1.1}
+#hd .sub{font-size:.9rem;color:var(--mut);margin-top:2px}
+#hd .sp{flex:1}
+.pill{border-radius:999px;padding:.35rem 1rem;font-size:.9rem;font-weight:700;border:1px solid var(--line);background:var(--glass);white-space:nowrap}
+.pill.live{background:rgba(52,211,153,.14);color:var(--pri);border-color:transparent}
+.pill.demo{background:rgba(251,191,36,.14);color:var(--warn);border-color:transparent}
+.pill.bad{background:var(--bad);color:#fff;border-color:transparent;animation:blink 1.2s infinite}
+.pill.stale{background:rgba(251,191,36,.18);color:var(--warn);border-color:transparent}
+#lang{display:flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:var(--glass)}
+#lang b{padding:.35rem .9rem;font-size:.9rem;font-weight:700;color:var(--mut);cursor:pointer}
+#lang b.on{background:var(--pri);color:#04261a}
+#clock{font-size:2.3rem;font-weight:800;line-height:1;text-align:right}
+#date{font-size:.85rem;color:var(--mut);text-align:right;margin-top:2px}
+/* grid */
+#bd{position:absolute;left:28px;right:28px;top:100px;bottom:70px;display:grid;grid-template-columns:350px 740px 1fr;gap:18px}
+#colA{display:grid;grid-template-rows:1.15fr 1fr 1fr 1.2fr;gap:14px;min-height:0}
+#colC{display:grid;grid-template-rows:1fr 1.15fr 190px;gap:14px;min-height:0}
+.kv{font-size:2.9rem;font-weight:800;line-height:1;letter-spacing:-1px}
+.kv small{font-size:1.1rem;color:var(--mut);font-weight:600;margin-left:.35rem;letter-spacing:0}
+.ks{font-size:.9rem;color:var(--mut);margin-top:.45rem}
+.up,.d-up{color:var(--pri);font-weight:700}.dn,.d-dn{color:var(--bad);font-weight:700}.z,.d-0{color:var(--mut);font-weight:700}
+.ring{display:flex;align-items:center;gap:16px}
+.segbar{display:flex;height:10px;border-radius:99px;overflow:hidden;background:var(--line);margin:.6rem 0 .4rem}
+.segbar i{display:block;height:100%}
+.stt{display:flex;gap:1.1rem;font-size:1.15rem;font-weight:700;flex-wrap:wrap;margin-top:.4rem}
+.lg{font-size:.82rem;color:var(--mut)}.lg i{display:inline-block;width:.6rem;height:.6rem;border-radius:50%;margin:0 .3rem 0 .6rem;vertical-align:0}
+/* map */
+#mapc{padding:0;overflow:hidden}
+#mapc h2{position:absolute;left:22px;top:16px;z-index:3;margin:0}
+#map{position:absolute;inset:0}
+#map svg{width:100%;height:100%;display:block}
+.cn{fill:#0b1a15;stroke:#173026;stroke-width:1}
+.lao{fill:url(#lg);stroke:#34d399;stroke-width:2.2;stroke-linejoin:round;filter:url(#gl)}
+.city circle{fill:#6b8a7c}.city text{fill:#7f9d8f;font-size:15px;paint-order:stroke;stroke:#08130f;stroke-width:4px}
+.mk{cursor:pointer}
+.mk .ml{fill:#fff;font-size:19px;font-weight:700;paint-order:stroke;stroke:#06110d;stroke-width:5px;stroke-linejoin:round}
+.mk .ring2{fill:none;stroke-width:3;transform-box:fill-box;transform-origin:center;animation:pulse 1.8s ease-out infinite}
+@keyframes pulse{0%{transform:scale(1);opacity:.9}100%{transform:scale(2.6);opacity:0}}
+.mk.sel .core{stroke:#fff;stroke-width:4}
+#mlegend{position:absolute;right:20px;top:16px;z-index:3;text-align:right;font-size:.85rem;color:var(--mut);line-height:1.7}
+#mlegend i{display:inline-block;width:.7rem;height:.7rem;border-radius:50%;margin:0 .35rem 0 .9rem}
+#geow{position:absolute;right:20px;bottom:14px;z-index:3;font-size:.8rem;color:var(--warn);max-width:330px;text-align:right}
+/* spotlight */
+#spot{position:absolute;left:18px;bottom:18px;width:350px;background:rgba(6,16,12,.86);border:1px solid var(--line);border-radius:18px;padding:14px 16px;z-index:4;backdrop-filter:blur(8px);cursor:pointer}
+#spot .t{font-size:1.15rem;font-weight:800;line-height:1.25;margin:.15rem 0}
+#spot .m{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:.5rem;font-size:.8rem;color:var(--mut)}
+#spot .m b{display:block;font-size:1.05rem;color:var(--ink)}
+#spot .i{margin-top:.5rem;font-size:.88rem;line-height:1.35}
+.tag{display:inline-block;border-radius:7px;padding:.05rem .55rem;font-size:.75rem;font-weight:800;margin-right:.35rem;vertical-align:1px}
+.tag.utility{background:rgba(96,165,250,.18);color:#93c5fd}.tag.ci{background:rgba(167,139,250,.18);color:#c4b5fd}.tag.res{background:rgba(251,146,60,.18);color:#fdba74}
+.tag.critical{background:rgba(248,113,113,.2);color:var(--bad)}.tag.warning{background:rgba(251,191,36,.18);color:var(--warn)}.tag.info{background:rgba(96,165,250,.18);color:#93c5fd}
+.tag.OPERATE{background:rgba(52,211,153,.16);color:var(--pri)}.tag.PARTIAL{background:rgba(251,191,36,.18);color:var(--warn)}.tag.STOPPED{background:rgba(248,113,113,.2);color:var(--bad)}
+/* attention */
+.at{display:grid;grid-template-columns:2.4rem minmax(0,1fr);gap:.7rem;padding:.55rem .2rem;border-top:1px solid var(--line);cursor:pointer;align-items:start}
+.at:first-of-type{border-top:0}
+.at .ic{font-size:1.6rem;text-align:center;line-height:1.1}
+.at b{font-size:1.05rem;display:block;line-height:1.25}
+.at .ti{font-size:.95rem;margin-top:.1rem}
+.at .ac{font-size:.82rem;color:var(--mut);margin-top:.15rem;line-height:1.3}
+.okbox{display:grid;place-items:center;height:80%;text-align:center;color:var(--pri);font-size:1.4rem;font-weight:700;line-height:1.5}
+.okbox small{display:block;font-size:.95rem;color:var(--mut);font-weight:500}
+/* ranking */
+.rk{display:grid;grid-template-columns:1.9rem minmax(0,1fr) auto;gap:.7rem;align-items:center;padding:.32rem 0;cursor:pointer}
+.rk .n{width:1.7rem;height:1.7rem;border-radius:50%;background:var(--line);display:grid;place-items:center;font-size:.85rem;font-weight:800;color:var(--mut)}
+.rk.top .n{background:rgba(52,211,153,.18);color:var(--pri)}
+.rk .t{font-size:1.02rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rk .b{height:.4rem;background:var(--line);border-radius:99px;margin-top:.25rem;overflow:hidden}
+.rk .b i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#10b981,#34d399)}
+.rk .v{text-align:right;font-size:1.02rem;font-weight:700}.rk .v small{display:block;font-size:.78rem;font-weight:600}
+.pg{display:flex;gap:6px;margin-left:auto}.pg i{width:.5rem;height:.5rem;border-radius:50%;background:var(--line)}.pg i.on{background:var(--pri)}
+#chart svg{width:100%;height:100%;display:block}
+/* ticker */
+#tk{position:absolute;left:0;right:0;bottom:0;height:52px;background:rgba(255,255,255,.04);border-top:1px solid var(--line);display:flex;align-items:center;overflow:hidden}
+#tk.bad{background:rgba(248,113,113,.18);border-color:var(--bad)}
+#tk .lab{flex:none;padding:0 22px;font-size:1rem;font-weight:800;height:100%;display:flex;align-items:center;background:var(--line)}
+#tk.bad .lab{background:var(--bad)}
+#tkw{flex:1;overflow:hidden;white-space:nowrap}
+#tkt{display:inline-block;font-size:1.1rem;font-weight:600;padding-left:100%;animation:mq var(--d,60s) linear infinite}
+@keyframes mq{to{transform:translateX(-100%)}}
+/* modal */
+#md{position:absolute;inset:0;z-index:60;background:rgba(2,6,4,.8);backdrop-filter:blur(10px);display:grid;place-items:center}
+#mdb{width:1640px;height:900px;background:#0a1612;border:1px solid var(--line);border-radius:28px;padding:26px 34px;display:grid;grid-template-rows:auto auto 1fr;gap:16px;box-shadow:0 30px 80px rgba(0,0,0,.6);position:relative;min-height:0}
+#mdh{display:flex;align-items:center;gap:16px}
+#mdh h3{margin:0;font-size:2rem;font-weight:800}
+#mdh .x{margin-left:auto;display:flex;gap:10px}
+.btn{border:1px solid var(--line);background:var(--glass);color:var(--ink);border-radius:12px;padding:.5rem 1.1rem;font:inherit;font-size:.95rem;font-weight:700;cursor:pointer}
+.btn:hover{background:rgba(255,255,255,.09)}
+#mdk{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
+#mdk div{background:var(--glass);border:1px solid var(--line);border-radius:16px;padding:.7rem 1rem}
+#mdk small{color:var(--mut);font-size:.82rem;display:block}
+#mdk b{font-size:1.7rem;font-weight:800;display:block;margin-top:.1rem}#mdk b small{display:inline;font-size:.9rem;margin-left:.3rem}
+#mdg{display:grid;grid-template-columns:1.05fr 1fr;gap:16px;min-height:0}
+#mdg>div{min-height:0;overflow:hidden}
+.ivr{display:grid;grid-template-columns:6.5rem 6rem 1fr 3.5rem;gap:.6rem;align-items:center;padding:.3rem 0;border-top:1px solid var(--line);font-size:.92rem}
+.ivr .cells{display:flex;gap:3px;flex-wrap:wrap}
+.ivr .cells i{width:.9rem;height:.9rem;border-radius:3px;display:block}
+#err{position:absolute;inset:0;display:grid;place-items:center;font-size:1.7rem;color:var(--warn);z-index:70;background:var(--bg);text-align:center;padding:60px;line-height:1.6}
+#hint{position:absolute;right:30px;top:2px;font-size:.7rem;color:var(--dim);z-index:9;transition:opacity 2s}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="hd">
+    <img src="logo.png" alt="">
+    <div><h1 id="tt">Solar Monitor</h1><div class="sub" id="sub"></div></div>
+    <div class="sp"></div>
+    <span class="pill stale" id="stP" hidden></span>
+    <span class="pill bad" id="alP" hidden></span>
+    <span class="pill" id="modeP"></span>
+    <div id="lang"><b data-l="lo">ລາວ</b><b data-l="en">EN</b></div>
+    <div><div id="clock" class="num">--:--</div><div id="date"></div></div>
+  </div>
+
+  <div id="bd">
+    <div id="colA">
+      <div class="card"><h2 id="h_pw"></h2>
+        <div class="ring"><svg width="124" height="124" viewBox="0 0 150 150"><circle cx="75" cy="75" r="62" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="14"/>
+          <circle id="rg" cx="75" cy="75" r="62" fill="none" stroke="#34d399" stroke-width="14" stroke-linecap="round" stroke-dasharray="0 390" transform="rotate(-90 75 75)"/>
+          <text id="rgt" x="75" y="88" text-anchor="middle" font-size="36" font-weight="800" fill="#e8f3ee" font-family="Inter">0%</text></svg>
+          <div><div class="kv num" id="kP">—</div><div class="ks" id="kPs"></div></div></div></div>
+      <div class="card"><h2 id="h_td"></h2><div class="kv num" id="kT">—</div><div class="ks" id="kTs"></div></div>
+      <div class="card"><h2 id="h_mo"></h2><div class="kv num" id="kM">—</div><div class="ks" id="kMs"></div></div>
+      <div class="card"><h2 id="h_cp"></h2><div class="kv num" id="kC">—</div><div class="segbar" id="kSeg"></div><div class="lg" id="kCs"></div><div class="stt num" id="kSt"></div></div>
+    </div>
+
+    <div class="card" id="mapc"><h2 id="h_map"></h2><div id="mlegend"></div><div id="map"></div><div id="geow"></div>
+      <div id="spot"></div></div>
+
+    <div id="colC">
+      <div class="card" style="overflow:hidden"><h2 id="h_at"></h2><div id="atl"></div></div>
+      <div class="card" style="overflow:hidden"><h2 id="h_rk"></h2><div id="rank"></div></div>
+      <div class="card"><h2 id="h_ch"></h2><div id="chart" style="height:calc(100% - 1.8rem)"></div></div>
+    </div>
+  </div>
+
+  <div id="tk"><div class="lab" id="tkl"></div><div id="tkw"><span id="tkt"></span></div></div>
+
+  <div id="md" hidden><div id="mdb"></div></div>
+</div>
+<div id="err" hidden></div>
+<div id="hint"></div>
+
+<script>const GEO={"LAO":[[[105.22,14.27],[105.54,14.72],[105.59,15.57],[104.78,16.44],[104.72,17.43],[103.96,18.24],[103.2,18.31],[103,17.96],[102.41,17.93],[102.11,18.11],[101.06,17.51],[101.04,18.41],[101.28,19.46],[100.61,19.51],[100.55,20.11],[100.12,20.42],[100.33,20.79],[101.18,21.44],[101.27,21.2],[101.8,21.17],[101.65,22.32],[102.17,22.46],[102.75,21.68],[103.2,20.77],[104.44,20.76],[104.82,19.89],[104.18,19.62],[103.9,19.27],[105.09,18.67],[105.93,17.49],[106.56,16.6],[107.31,15.91],[107.56,15.2],[107.38,14.2],[106.5,14.57],[106.04,13.88],[105.22,14.27]]],"THA":[[[102.58,12.19],[101.69,12.65],[100.83,12.63],[100.98,13.41],[100.1,13.41],[100.02,12.31],[99.48,10.85],[99.15,9.96],[99.22,9.24],[99.87,9.21],[100.28,8.3],[100.46,7.43],[101.02,6.86],[101.62,6.74],[102.14,6.22],[101.81,5.81],[101.15,5.69],[101.08,6.2],[100.26,6.64],[100.09,6.46],[99.69,6.85],[99.52,7.34],[98.99,7.91],[98.5,8.38],[98.34,7.79],[98.15,8.35],[98.26,8.97],[98.55,9.93],[99.04,10.96],[99.59,11.89],[99.2,12.8],[99.21,13.27],[99.1,13.83],[98.43,14.62],[98.19,15.12],[98.54,15.31],[98.9,16.18],[98.49,16.84],[97.86,17.57],[97.38,18.45],[97.8,18.63],[98.25,19.71],[98.96,19.75],[99.54,20.19],[100.12,20.42],[100.55,20.11],[100.61,19.51],[101.28,19.46],[101.04,18.41],[101.06,17.51],[102.11,18.11],[102.41,17.93],[103,17.96],[103.2,18.31],[103.96,18.24],[104.72,17.43],[104.78,16.44],[105.59,15.57],[105.54,14.72],[105.22,14.27],[104.28,14.42],[102.99,14.23],[102.35,13.39],[102.58,12.19]]],"VNM":[[[108.05,21.55],[106.72,20.7],[105.88,19.75],[105.66,19.06],[106.43,18],[107.36,16.7],[108.27,16.08],[108.88,15.28],[109.34,13.43],[109.2,11.67],[108.37,11.01],[107.22,10.36],[106.41,9.53],[105.16,8.6],[104.8,9.24],[105.08,9.92],[104.33,10.49],[105.2,10.89],[106.25,10.96],[105.81,11.57],[107.49,12.34],[107.61,13.54],[107.38,14.2],[107.56,15.2],[107.31,15.91],[106.56,16.6],[105.93,17.49],[105.09,18.67],[103.9,19.27],[104.18,19.62],[104.82,19.89],[104.44,20.76],[103.2,20.77],[102.75,21.68],[102.17,22.46],[102.71,22.71],[103.5,22.7],[104.48,22.82],[105.33,23.35],[105.81,22.98],[106.73,22.79],[106.57,22.22],[107.04,21.81],[108.05,21.55]]],"KHM":[[[103.5,10.63],[103.09,11.15],[102.58,12.19],[102.35,13.39],[102.99,14.23],[104.28,14.42],[105.22,14.27],[106.04,13.88],[106.5,14.57],[107.38,14.2],[107.61,13.54],[107.49,12.34],[105.81,11.57],[106.25,10.96],[105.2,10.89],[104.33,10.49],[103.5,10.63]]],"MMR":[[[99.54,20.19],[98.96,19.75],[98.25,19.71],[97.8,18.63],[97.38,18.45],[97.86,17.57],[98.49,16.84],[98.9,16.18],[98.54,15.31],[98.19,15.12],[98.43,14.62],[99.1,13.83],[99.21,13.27],[99.2,12.8],[99.59,11.89],[99.04,10.96],[98.55,9.93],[98.46,10.68],[98.76,11.44],[98.43,12.03],[98.51,13.12],[98.1,13.64],[97.78,14.84],[97.6,16.1],[97.16,16.93],[96.51,16.43],[95.37,15.71],[94.81,15.8],[94.19,16.04],[94.53,17.28],[94.32,18.21],[93.54,19.37],[93.66,19.73],[93.08,19.86],[92.37,20.67],[92.3,21.48],[92.65,21.32],[92.67,22.04],[93.17,22.28],[93.06,22.7],[93.29,23.04],[93.33,24.08],[94.11,23.85],[94.55,24.68],[94.6,25.16],[95.16,26],[95.12,26.57],[96.42,27.26],[97.13,27.08],[97.05,27.7],[97.4,27.88],[97.33,28.26],[97.91,28.34],[98.25,27.75],[98.68,27.51],[98.71,26.74],[98.67,25.92],[97.72,25.08],[97.6,23.9],[98.66,24.06],[98.9,23.14],[99.53,22.95],[99.24,22.12],[99.98,21.74],[100.42,21.56],[101.15,21.85],[101.18,21.44],[100.33,20.79],[100.12,20.42],[99.54,20.19]]],"CHN":[[[110.34,18.68],[109.48,18.2],[108.66,18.51],[108.63,19.37],[109.12,19.82],[110.21,20.1],[110.79,20.08],[111.01,19.7],[110.57,19.26],[110.34,18.68]],[[127.66,49.76],[129.4,49.44],[130.58,48.73],[130.99,47.79],[132.51,47.79],[133.37,48.18],[135.03,48.48],[134.5,47.58],[134.11,47.21],[133.77,46.12],[133.1,45.14],[131.88,45.32],[131.03,44.97],[131.29,44.11],[131.14,42.93],[130.63,42.9],[130.64,42.4],[129.99,42.99],[129.6,42.42],[128.05,41.99],[128.21,41.47],[127.34,41.5],[126.87,41.82],[126.18,41.11],[125.08,40.57],[124.27,39.93],[122.87,39.64],[122.13,39.17],[121.05,38.9],[121.59,39.36],[121.38,39.75],[122.17,40.42],[121.64,40.95],[120.77,40.59],[119.64,39.9],[119.02,39.25],[118.04,39.2],[117.53,38.74],[118.06,38.06],[118.88,37.9],[118.91,37.45],[119.7,37.16],[120.82,37.87],[121.71,37.48],[122.36,37.45],[122.52,36.93],[121.1,36.65],[120.64,36.11],[119.66,35.61],[119.15,34.91],[120.23,34.36],[120.62,33.38],[121.23,32.46],[121.91,31.69],[121.89,30.95],[121.26,30.68],[121.5,30.14],[122.09,29.83],[121.94,29.02],[121.68,28.23],[121.13,28.14],[120.4,27.05],[119.59,25.74],[118.66,24.55],[117.28,23.62],[115.89,22.78],[114.76,22.67],[114.15,22.22],[113.81,22.55],[113.24,22.05],[111.84,21.55],[110.79,21.4],[110.44,20.34],[109.89,20.28],[109.63,21.01],[109.86,21.4],[108.52,21.72],[108.05,21.55],[107.04,21.81],[106.57,22.22],[106.73,22.79],[105.81,22.98],[105.33,23.35],[104.48,22.82],[103.5,22.7],[102.71,22.71],[102.17,22.46],[101.65,22.32],[101.8,21.17],[101.27,21.2],[101.18,21.44],[101.15,21.85],[100.42,21.56],[99.98,21.74],[99.24,22.12],[99.53,22.95],[98.9,23.14],[98.66,24.06],[97.6,23.9],[97.72,25.08],[98.67,25.92],[98.71,26.74],[98.68,27.51],[98.25,27.75],[97.91,28.34],[97.33,28.26],[96.25,28.41],[96.59,28.83],[96.12,29.45],[95.4,29.03],[94.57,29.28],[93.41,28.64],[92.5,27.9],[91.7,27.77],[91.26,28.04],[90.73,28.06],[90.02,28.3],[89.48,28.04],[88.81,27.3],[88.73,28.09],[88.12,27.88],[86.95,27.97],[85.82,28.2],[85.01,28.64],[84.23,28.84],[83.9,29.32],[83.34,29.46],[82.33,30.12],[81.53,30.42],[81.11,30.18],[79.72,30.88],[78.74,31.52],[78.46,32.62],[79.18,32.48],[79.21,32.99],[78.81,33.51],[78.91,34.32],[77.84,35.49],[76.19,35.9],[75.9,36.67],[75.16,37.13],[74.98,37.42],[74.83,37.99],[74.86,38.38],[74.26,38.61],[73.93,38.51],[73.68,39.43],[73.96,39.66],[73.82,39.89],[74.78,40.37],[75.47,40.56],[76.53,40.43],[76.9,41.07],[78.19,41.19],[78.54,41.58],[80.12,42.12],[80.26,42.35],[80.18,42.92],[80.87,43.18],[79.97,44.92],[81.95,45.32],[82.46,45.54],[83.18,47.33],[85.16,47],[85.72,47.45],[85.77,48.46],[86.6,48.55],[87.36,49.21],[87.75,49.3],[88.01,48.6],[88.85,48.07],[90.28,47.69],[90.97,46.89],[90.59,45.72],[90.95,45.29],[92.13,45.12],[93.48,44.98],[94.69,44.35],[95.31,44.24],[95.76,43.32],[96.35,42.73],[97.45,42.75],[99.52,42.52],[100.85,42.66],[101.83,42.51],[103.31,41.91],[104.52,41.91],[104.96,41.6],[106.13,42.13],[107.74,42.48],[109.24,42.52],[110.41,42.87],[111.13,43.41],[111.83,43.74],[111.67,44.07],[111.35,44.46],[111.87,45.1],[112.44,45.01],[113.46,44.81],[114.46,45.34],[115.99,45.73],[116.72,46.39],[117.42,46.67],[118.87,46.81],[119.66,46.69],[119.77,47.05],[118.87,47.75],[118.06,48.07],[117.3,47.7],[116.31,47.85],[115.74,47.73],[115.49,48.14],[116.19,49.13],[116.68,49.89],[117.88,49.51],[119.29,50.14],[119.28,50.58],[120.18,51.64],[120.74,51.96],[120.73,52.52],[120.18,52.75],[121,53.25],[122.25,53.43],[123.57,53.46],[125.07,53.16],[125.95,52.79],[126.56,51.78],[126.94,51.35],[127.29,50.74],[127.66,49.76]]]};</script>
+<script src="solar-core.js"></script>
+<script>
+/* =====================================================================
+ *  ການຕັ້ງຄ່າ · Settings   (?live=1  ?lang=lo|en|auto  ?rotate=12  ?fs=1.1)
+ * ===================================================================== */
+const Q = new URLSearchParams(location.search);
+const ROTATE = Math.max(5, +Q.get('rotate') || 12) * 1000, REFRESH = 60000, STALE_MIN = 45;
+let LANG = Q.get('lang') || LS.get('lang', 'lo'), AUTOLANG = LANG === 'auto'; if (AUTOLANG) LANG = 'lo'; if (LANG !== 'lo' && LANG !== 'en') LANG = 'lo';
+let FS = +(Q.get('fs') || LS.get('fs', '1')) || 1;
+const setFS = v => { FS = Math.min(1.5, Math.max(.7, v)); document.documentElement.style.setProperty('--fs', FS); LS.set('fs', String(FS)); };
+setFS(FS);
+
+const TXT = {
+  lo: { sub: 'ບໍລິສັດ ທະວີຊັບ ວິສະວະກຳພະລັງງານ ແລະ ທີ່ປຶກສາ ຈຳກັດ', pw: 'ກຳລັງຜະລິດຕອນນີ້', td: 'ພະລັງງານມື້ນີ້', mo: 'ພະລັງງານເດືອນນີ້', cp: 'ກຳລັງຕິດຕັ້ງ · ສະຖານະ',
+    map: 'ແຜນທີ່ໂຄງການ · ສປປ ລາວ', at: 'ບັນຫາທີ່ຕ້ອງແກ້ໄຂ', rk: 'ຈັດອັນດັບ · Yield ເດືອນນີ້', ch: 'ການຜະລິດລາຍວັນ', vsPrev: 'ທຽບເດືອນກ່ອນ', of: 'ຈາກ AC', sofar: 'ສະສົມເຖິງ',
+    ok: 'ທຸກລະບົບປົກກະຕິ', okS: 'ບໍ່ພົບບັນຫາທີ່ຕ້ອງແກ້ໄຂ', projects: 'ໂຄງການ', crit: 'ດ່ວນ', warnN: 'ເຝົ້າລະວັງ', live: '● ຂໍ້ມູນຈິງ', demo: 'Demo · ຂໍ້ມູນຈຳລອງ', stale: 'ຂໍ້ມູນບໍ່ອັບເດດ', tick: '📢 ສະຖານະ',
+    OPERATE: 'ກຳລັງຜະລິດ', PARTIAL: 'ຜະລິດບາງສ່ວນ', STOPPED: 'ຢຸດຜະລິດ', utility: 'Solar Farm', ci: 'C&I', res: 'ເຮືອນ', yield: 'Yield', today: 'ມື້ນີ້', month: 'ເດືອນນີ້', power: 'ກຳລັງ', capacity: 'ກຳລັງຕິດຕັ້ງ',
+    close: 'ປິດ', prev: '‹ ກ່ອນ', next: 'ຕໍ່ໄປ ›', inv: 'Inverter ແລະ String', iss: 'ບັນຫາ ແລະ ວິທີແກ້ໄຂ', noIss: 'ບໍ່ພົບບັນຫາ ✓', more: 'ອີກ', cur: 'ເດືອນນີ້', pre: 'ເດືອນກ່ອນ',
+    geo: n => `⚠ ${n} ໂຄງການຍັງບໍ່ມີພິກັດ (ກະຈາຍຢູ່ອ້ອມວຽງຈັນ) — ໃສ່ Lat/Lng ໃນ Solar_Config`, offline: 'ຕໍ່ເຊີບເວີບໍ່ໄດ້ — ສະແດງຂໍ້ມູນຄັ້ງລ່າສຸດ', hint: 'F = ເຕັມຈໍ · L = ພາສາ · +/- = ຂະໜາດຕົວອັກສອນ · ກົດໂຄງການເພື່ອເບິ່ງລາຍລະອຽດ',
+    months: ['ມັງກອນ','ກຸມພາ','ມີນາ','ເມສາ','ພຶດສະພາ','ມິຖຸນາ','ກໍລະກົດ','ສິງຫາ','ກັນຍາ','ຕຸລາ','ພະຈິກ','ທັນວາ'], status: 'ສະຖານະ', yv: 'Yield ເດືອນ', strs: 'String', off: 'ອອບລາຍ', ok1: 'ປົກກະຕິ', low: 'ຕ່ຳ' },
+  en: { sub: 'Thavysub Energy · Solar portfolio', pw: 'Power now', td: 'Energy today', mo: 'Energy this month', cp: 'Installed capacity · Status',
+    map: 'Project map · Lao PDR', at: 'Needs attention', rk: 'Ranking · Monthly yield', ch: 'Daily production', vsPrev: 'vs last month', of: 'of AC', sofar: 'cumulative to',
+    ok: 'All systems normal', okS: 'No issues need action', projects: 'projects', crit: 'critical', warnN: 'watch', live: '● Live data', demo: 'Demo · simulated data', stale: 'Data not updating', tick: '📢 Status',
+    OPERATE: 'Producing', PARTIAL: 'Partial', STOPPED: 'Stopped', utility: 'Solar Farm', ci: 'C&I', res: 'Residential', yield: 'Yield', today: 'Today', month: 'This month', power: 'Power', capacity: 'Capacity',
+    close: 'Close', prev: '‹ Prev', next: 'Next ›', inv: 'Inverters & strings', iss: 'Issues & recommended actions', noIss: 'No issues ✓', more: 'more', cur: 'This month', pre: 'Last month',
+    geo: n => `⚠ ${n} project(s) have no coordinates (spread around Vientiane) — set Lat/Lng in Solar_Config`, offline: 'Cannot reach server — showing last data', hint: 'F = fullscreen · L = language · +/- = text size · click a project for details',
+    months: ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'], status: 'Status', yv: 'Monthly yield', strs: 'Strings', off: 'Offline', ok1: 'OK', low: 'Low' }
+};
+const t = k => TXT[LANG][k];
+const L = o => (o && typeof o === 'object') ? (o[LANG] || o.en) : o;
+const LVL = { critical: 0, warning: 1, info: 2 }, LVLC = { critical: '#f87171', warning: '#fbbf24', info: '#60a5fa' }, STC = { OPERATE: '#34d399', PARTIAL: '#fbbf24', STOPPED: '#f87171' };
+const SEGC = { utility: '#60a5fa', ci: '#a78bfa', res: '#fb923c' };
+
+/* ---------- ປັບຂະໜາດໃຫ້ພໍດີທຸກຈໍ (16:9) ---------- */
+function fit(){ $('stage').style.setProperty('--s', Math.min(innerWidth / 1920, innerHeight / 1080)); }
+addEventListener('resize', fit); fit();
+let ct; addEventListener('mousemove', () => { document.body.classList.add('cur'); clearTimeout(ct); ct = setTimeout(() => document.body.classList.remove('cur'), 3000); });
+const toggleFull = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {});
+addEventListener('keydown', e => {
+  const k = e.key;
+  if (k === 'f' || k === 'F') toggleFull();
+  else if (k === 'l' || k === 'L') setLang(LANG === 'lo' ? 'en' : 'lo');
+  else if (k === '+' || k === '=') { setFS(FS + .05); }
+  else if (k === '-' || k === '_') { setFS(FS - .05); }
+  else if (k === '0') setFS(1);
+  else if (k === 'Escape') closeMd();
+  else if (k === 'ArrowRight' && !$('md').hidden) stepMd(1);
+  else if (k === 'ArrowLeft' && !$('md').hidden) stepMd(-1);
+});
+async function wake(){ try { if (navigator.wakeLock) await navigator.wakeLock.request('screen'); } catch(e){} }
+wake(); document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
+
+/* =====================================================================
+ *  ຂໍ້ມູນ
+ * ===================================================================== */
+let CRED = null; try { CRED = JSON.parse(localStorage.getItem('u') || 'null'); } catch(e){}
+let ISS = {}, ALL = [], RANKP = 0, SPOT = 0, SPOTL = [], OFFLINE = false, MDID = null, MDT = null;
+async function load(){
+  if (MODE === 'demo') return genDemo();
+  if (typeof API_URL === 'undefined' || !/^https:/.test(API_URL)) throw new Error('ຍັງບໍ່ໄດ້ຕັ້ງ API_URL ໃນ config.js / API_URL not set');
+  const r = await (await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: 'solar.dashboard', args: [], cred: CRED || {} }) })).json();
+  if (!r.ok) throw new Error((r.error || 'ຜິດພາດ') + (/ລະຫັດ|PIN/.test(r.error || '') ? '\n→ ເປີດ solar.html?live=1 ແລ້ວໃສ່ລະຫັດກ່ອນ / open solar.html?live=1 and sign in first' : ''));
+  return r.data;
+}
+/* ກັນຂໍ້ມູນຜິດປົກກະຕິ: ຜົນຜະລິດຕໍ່ມື້ເກີນ 12 kWh/kWp ເປັນໄປບໍ່ໄດ້ */
+function clean(d){ d.projects.forEach(p => { Object.keys(p.daily || {}).forEach(k => { if (!(p.daily[k] >= 0) || p.daily[k] > p.kWp * 12) delete p.daily[k]; }); if (p.todayKWh > p.kWp * 12) p.todayKWh = 0; }); return d; }
+
+/* ---------- ວິເຄາະບັນຫາ · issues ---------- */
+function issuesOf(p){
+  const out = [], A = analyse(p), s = stats(p), now = new Date(DATA.asOf);
+  const add = (lv, ti, de, ac) => out.push({ lv, ti, de, ac, p });
+  const offl = p.inverters.filter(i => i.status === 'OFFLINE');
+  if (p.status === 'STOPPED') add('critical', { lo: 'ຢຸດຜະລິດທັງໂຄງການ', en: 'Entire plant stopped' }, '',
+    { lo: 'ກວດ Grid / Breaker AC / Data logger ແລ້ວສົ່ງທີມ O&M ໄປກວດໜ້າງານ', en: 'Check grid, AC breaker and data logger; dispatch the O&M team' });
+  else if (offl.length) add('critical', { lo: `Inverter ອອບລາຍ ${offl.length}/${p.inverters.length} ໜ່ວຍ`, en: `${offl.length}/${p.inverters.length} inverter(s) offline` }, offl.slice(0, 4).map(i => i.id).join(', '),
+    { lo: 'ກວດ Breaker AC, ການສື່ສານ (Data logger) ແລະ Fault code ຂອງ Inverter', en: 'Check AC breaker, communication (data logger) and inverter fault code' });
+  const live = A.ss.filter(x => x.inv.status !== 'OFFLINE'), nm = x => `${x.inv.id}-ST${pad(x.s.n)}`;
+  const dead = live.filter(x => x.peer < .1), crit = live.filter(x => x.peer >= .1 && x.peer < CFG.PEER_CRIT), low = live.filter(x => x.peer >= CFG.PEER_CRIT && x.peer < CFG.PEER_WARN);
+  if (dead.length) add('critical', { lo: `String ບໍ່ຜະລິດ ${dead.length} ສາຍ`, en: `${dead.length} string(s) not producing` }, dead.slice(0, 4).map(nm).join(', ') + (dead.length > 4 ? ' …' : ''),
+    { lo: 'ເບິ່ງ Fuse / ສາຍ DC / ຂົ້ວ MC4 ຫຼຸດ ຫຼື ຂາດ', en: 'Check fuse, DC cable and loose/broken MC4 connectors' });
+  if (crit.length) add('critical', { lo: `String ຜະລິດຕ່ຳກວ່າ 50% ຂອງໝູ່ ${crit.length} ສາຍ`, en: `${crit.length} string(s) below 50% of peers` }, crit.slice(0, 4).map(nm).join(', ') + (crit.length > 4 ? ' …' : ''),
+    { lo: 'ສົງໄສແຜງເສຍ / Bypass diode / ເງົາບັງ / MC4 ຕິດຕໍ່ບໍ່ດີ', en: 'Suspect failed panel, bypass diode, shading or poor MC4 contact' });
+  if (low.length) add('warning', { lo: `String ຜະລິດຕ່ຳກວ່າໝູ່ ${low.length} ສາຍ (<85%)`, en: `${low.length} string(s) below peers (<85%)` }, low.slice(0, 4).map(nm).join(', ') + (low.length > 4 ? ' …' : ''),
+    { lo: 'ສົງໄສຝຸ່ນ / ເງົາ — ວາງແຜນລ້າງແຜງ ແລະ ກວດຕົ້ນໄມ້ບັງ', en: 'Suspect dirt or shading — schedule panel cleaning, check for obstructions' });
+  if (now.getDate() >= 3 && s.prev > 0 && s.delta !== null && s.delta < -.3) {
+    const pc = Math.round(-s.delta * 100);
+    add(s.delta < -.5 ? 'critical' : 'warning', { lo: `ຜະລິດເດືອນນີ້ຕ່ຳກວ່າເດືອນກ່ອນ ${pc}%`, en: `Output ${pc}% below same period last month` }, '',
+      { lo: 'ທຽບກັບສະພາບອາກາດ; ຖ້າບໍ່ແມ່ນຝົນ/ເມກ ໃຫ້ກວດ Inverter ແລະ ການຕັດໄຟ', en: 'Compare with weather; if not rain/cloud, check inverters and curtailment' });
+  }
+  const peers = DATA.projects.filter(q => seg(q) === seg(p) && q.kWp > 0 && stats(q).mtd > 0);
+  if (peers.length >= 3 && s.mtd > 0) { const md = median(peers.map(q => stats(q).yieldMtd)); if (md && s.yieldMtd < md * .8)
+    add('warning', { lo: `Yield ຕ່ຳກວ່າໂຄງການປະເພດດຽວກັນ ${Math.round((1 - s.yieldMtd / md) * 100)}%`, en: `Yield ${Math.round((1 - s.yieldMtd / md) * 100)}% below similar projects` }, '',
+      { lo: 'ກວດຝຸ່ນ, ເງົາ, ທິດທາງແຜງ ແລະ ການຈຳກັດກຳລັງ (curtailment)', en: 'Check soiling, shading, tilt/azimuth and power curtailment' }); }
+  DATA.alarms.filter(a => a.pid === p.id && !/-off$/.test(a.id)).forEach(a => add(a.level === 'critical' ? 'critical' : a.level === 'warning' ? 'warning' : 'info', { lo: a.msg, en: a.msg }, a.device || '', { lo: 'ກວດສອບໜ້າງານ', en: 'Inspect on site' }));
+  return out.sort((a, b) => LVL[a.lv] - LVL[b.lv]);
+}
+function sevOf(pid){ const a = ISS[pid] || []; return a.length ? a[0].lv : 'ok'; }
+
+/* =====================================================================
+ *  ແຜນທີ່ · Laos map (offline SVG, ບໍ່ຕ້ອງໃຊ້ API key)
+ * ===================================================================== */
+const LON0 = 99.8, LAT1 = 22.8, KX = 95.1, KY = 100, MW = 780, MH = 930;
+const proj = (lat, lng) => [(lng - LON0) * KX, (LAT1 - lat) * KY];
+const CITIES = [['ວຽງຈັນ', 'Vientiane', 17.97, 102.6], ['ຫຼວງພະບາງ', 'Luang Prabang', 19.88, 102.13], ['ຊຳເໜືອ', 'Xam Neua', 20.42, 104.05], ['ໂພນສະຫວັນ', 'Phonsavan', 19.46, 103.2],
+  ['ສະຫວັນນະເຂດ', 'Savannakhet', 16.55, 104.75], ['ປາກເຊ', 'Pakse', 15.12, 105.8], ['ທ່າແຂກ', 'Thakhek', 17.4, 104.8], ['ອຸດົມໄຊ', 'Oudomxay', 20.69, 101.98]];
+function ring(r){ return 'M' + r.map(([x, y]) => proj(y, x).map(v => v.toFixed(1)).join(',')).join('L') + 'Z'; }
+function markerPos(){   // ກະຈາຍຈຸດທີ່ພິກັດຊ້ຳກັນ
+  const g = {}, pos = {}; DATA.projects.forEach(p => { const k = (+p.lat).toFixed(3) + ',' + (+p.lng).toFixed(3); (g[k] = g[k] || []).push(p); });
+  let dup = 0;
+  Object.values(g).forEach(a => a.forEach((p, i) => {
+    let [x, y] = proj(+p.lat || 17.9757, +p.lng || 102.6331);
+    if (a.length > 1 || p.noGeo) { dup++; const ang = i * 2.39996, r = i === 0 && a.length === 1 ? 0 : 26 * Math.sqrt(i + .6); x += Math.cos(ang) * r; y += Math.sin(ang) * r; }
+    pos[p.id] = [x, y];
+  }));
+  return { pos, dup };
+}
+function mapSvg(){
+  const { pos, dup } = markerPos();
+  let s = `<svg viewBox="0 0 ${MW} ${MH}" preserveAspectRatio="xMidYMid meet"><defs>
+    <linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#10382b"/><stop offset="1" stop-color="#0a2219"/></linearGradient>
+    <filter id="gl" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>`;
+  ['CHN', 'MMR', 'THA', 'VNM', 'KHM'].forEach(c => GEO[c].forEach(r => s += `<path class="cn" d="${ring(r)}"/>`));
+  GEO.LAO.forEach(r => s += `<path class="lao" d="${ring(r)}"/>`);
+  CITIES.forEach(c => { const [x, y] = proj(c[2], c[3]); s += `<g class="city"><circle cx="${x}" cy="${y}" r="3.5"/><text x="${x + 9}" y="${y + 5}">${LANG === 'lo' ? c[0] : c[1]}</text></g>`; });
+  const order = DATA.projects.slice().sort((a, b) => b.kWp - a.kWp);   // ໃຫຍ່ກ່ອນ ເລັກທັບເທິງ
+  order.forEach(p => {
+    const [x, y] = pos[p.id], sv = sevOf(p.id), r = Math.max(9, Math.min(26, 6 + Math.sqrt(p.kWp) * .5)), c = STC[p.status] || '#34d399';
+    const showL = seg(p) === 'utility' || sv === 'critical' || SPOTL[SPOT] === p.id;
+    const left = x > 560;
+    s += `<g class="mk${SPOTL[SPOT] === p.id ? ' sel' : ''}" data-id="${esc(p.id)}">`
+      + (sv === 'critical' ? `<circle class="ring2" cx="${x}" cy="${y}" r="${r}" stroke="#f87171"/>` : sv === 'warning' ? `<circle class="ring2" cx="${x}" cy="${y}" r="${r}" stroke="#fbbf24" style="animation-duration:2.6s"/>` : '')
+      + `<circle class="core" cx="${x}" cy="${y}" r="${r}" fill="${c}" fill-opacity=".92" stroke="#06110d" stroke-width="3"/>`
+      + (sv === 'critical' ? `<text x="${x}" y="${y + 6}" text-anchor="middle" font-size="${Math.round(r * 1.2)}" font-weight="800" fill="#2b0707">!</text>` : '')
+      + (showL ? `<text class="ml" x="${left ? x - r - 8 : x + r + 8}" y="${y + 6}" text-anchor="${left ? 'end' : 'start'}">${esc(p.name)}</text>` : '')
+      + `<circle cx="${x}" cy="${y}" r="${r + 10}" fill="transparent"/></g>`;
+  });
+  return { svg: s + '</svg>', dup };
+}
+function renderMap(){
+  const m = mapSvg(); $('map').innerHTML = m.svg;
+  $('geow').textContent = m.dup ? t('geo')(DATA.projects.filter(p => p.noGeo).length || m.dup) : '';
+  $('mlegend').innerHTML = `<i style="background:#34d399"></i>${t('OPERATE')}<i style="background:#fbbf24"></i>${t('PARTIAL')}<i style="background:#f87171"></i>${t('STOPPED')}<br><span style="color:var(--dim)">● ${LANG === 'lo' ? 'ຂະໜາດຈຸດ = ກຳລັງຕິດຕັ້ງ' : 'dot size = installed kWp'}</span>`;
+}
+
+/* =====================================================================
+ *  ແຜງຄວບຄຸມ · KPIs / ranking / attention / chart
+ * ===================================================================== */
+function renderKpi(){
+  const v = DATA.projects, tot = sum(v.map(p => p.kWp)), pw = sum(v.map(p => p.powerKW)), ac = sum(v.map(p => p.acKW)), td = sum(v.map(p => p.todayKWh)), st = v.map(stats);
+  const mtd = sum(st.map(s => s.mtd)), prev = sum(st.map(s => s.prev)), pct = ac ? Math.min(100, pw / ac * 100) : 0, dl = prev ? mtd / prev - 1 : null;
+  $('rg').setAttribute('stroke-dasharray', `${pct / 100 * 390} 390`); $('rgt').textContent = Math.round(pct) + '%';
+  const p1 = fmtP(pw), e1 = fmtE(td), e2 = fmtE(mtd), c = fmtP(tot);
+  $('kP').innerHTML = `${p1[0]}<small>${p1[1]}</small>`; $('kPs').textContent = `${t('of')} ${fmtP(ac).join(' ')}`;
+  $('kT').innerHTML = `${e1[0]}<small>${e1[1]}</small>`; $('kTs').textContent = `Yield ${fmt(tot ? td / tot : 0, 2)} kWh/kWp`;
+  $('kM').innerHTML = `${e2[0]}<small>${e2[1]}</small>`; $('kMs').innerHTML = `${t('vsPrev')} ${dHtml(dl)}`;
+  $('kC').innerHTML = `${fmt(tot / 1000, 2)}<small>MWp</small>`;
+  const sg = { utility: 0, ci: 0, res: 0 }; v.forEach(p => sg[seg(p)] += p.kWp);
+  $('kSeg').innerHTML = Object.keys(sg).map(k => `<i style="width:${tot ? sg[k] / tot * 100 : 0}%;background:${SEGC[k]}"></i>`).join('');
+  $('kCs').innerHTML = Object.keys(sg).map(k => `<i style="background:${SEGC[k]}"></i>${t(k)} ${fmt(sg[k] / 1000, 2)}`).join('');
+  const c1 = v.filter(p => p.status === 'OPERATE').length, c2 = v.filter(p => p.status === 'PARTIAL').length, c3 = v.filter(p => p.status === 'STOPPED').length;
+  $('kSt').innerHTML = `<span style="color:#34d399">✓ ${c1}</span><span style="color:#fbbf24">! ${c2}</span><span style="color:#f87171">✕ ${c3}</span><span style="color:var(--mut)">/ ${v.length}</span>`;
+}
+function renderAttention(){
+  const n = ALL.filter(x => x.lv === 'critical').length, w = ALL.filter(x => x.lv === 'warning').length;
+  $('h_at').innerHTML = `${t('at')}<span class="r">${n ? `<span class="dn">${n} ${t('crit')}</span>` : ''}${n && w ? ' · ' : ''}${w ? `<span style="color:var(--warn)">${w} ${t('warnN')}</span>` : ''}</span>`;
+  if (!ALL.length) { $('atl').innerHTML = `<div class="okbox"><div>✓ ${t('ok')}<small>${t('okS')}</small></div></div>`; return; }
+  const cap = 3, show = ALL.slice(0, cap);
+  $('atl').innerHTML = show.map(x => `<div class="at" data-id="${esc(x.p.id)}"><div class="ic">${x.lv === 'critical' ? '🔴' : x.lv === 'warning' ? '🟠' : '🔵'}</div>
+    <div><b>${esc(x.p.name)}</b><div class="ti">${esc(L(x.ti))}${x.de ? ` <span style="color:var(--mut)">· ${esc(x.de)}</span>` : ''}</div><div class="ac">➜ ${esc(L(x.ac))}</div></div></div>`).join('')
+    + (ALL.length > cap ? `<div class="ks" style="text-align:center;margin-top:.3rem">+ ${ALL.length - cap} ${t('more')}</div>` : '');
+}
+function renderRank(){
+  const rows = DATA.projects.map(p => ({ p, s: stats(p) })).sort((a, b) => b.s.yieldMtd - a.s.yieldMtd), PER = 6, pages = Math.max(1, Math.ceil(rows.length / PER));
+  RANKP = RANKP % pages; const mx = Math.max(...rows.map(r => r.s.yieldMtd), .001);
+  $('h_rk').innerHTML = `${t('rk')}<span class="r">${pages > 1 ? `<span class="pg">${Array.from({ length: pages }, (_, i) => `<i class="${i === RANKP ? 'on' : ''}"></i>`).join('')}</span>` : ''}</span>`;
+  $('rank').innerHTML = rows.slice(RANKP * PER, RANKP * PER + PER).map((r, i) => { const n = RANKP * PER + i + 1, e = fmtE(r.s.mtd), sv = sevOf(r.p.id);
+    return `<div class="rk${n <= 3 ? ' top' : ''}" data-id="${esc(r.p.id)}"><div class="n">${n}</div><div style="min-width:0"><div class="t"><span class="tag ${seg(r.p)}">${t(seg(r.p))}</span>${sv === 'critical' ? '🔴 ' : sv === 'warning' ? '🟠 ' : ''}${esc(r.p.name)}</div><div class="b"><i style="width:${r.s.yieldMtd / mx * 100}%"></i></div></div>
+      <div class="v num">${e[0]} ${e[1]}<small>${fmt(r.s.yieldMtd, 1)} kWh/kWp · ${dHtml(r.s.delta)}</small></div></div>`; }).join('');
+}
+function barChart(cur, prev, y, m, todayD, W = 700, H = 150){
+  const days = new Date(y, m + 1, 0).getDate(), pm = new Date(y, m - 1, 1), key = (yy, mm, d) => `${yy}-${pad(mm + 1)}-${pad(d)}`;
+  const cv = [], pv = []; for (let d = 1; d <= days; d++) { cv.push(d <= todayD ? (cur[key(y, m, d)] || 0) : null); pv.push(prev[key(pm.getFullYear(), pm.getMonth(), d)] || 0); }
+  const mx0 = Math.max(...cv.map(x => x || 0), ...pv, 1), mag = Math.pow(10, Math.floor(Math.log10(mx0))), mx = Math.ceil(mx0 / mag * 2) / 2 * mag;
+  const pl = 52, pb = 22, pt = 6, cw = (W - pl) / days, ch = H - pb - pt, X = d => pl + (d - .5) * cw, Y = v => pt + ch - v / mx * ch;
+  const lab = v => v >= 1e6 ? fmt(v / 1e6, 1) + 'M' : v >= 1e3 ? fmt(v / 1e3, v >= 1e4 ? 0 : 1) + 'k' : fmt(v, 0);
+  let s = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="overflow:visible">`;
+  [0, .5, 1].forEach(f => { const yy = Y(mx * f); s += `<line x1="${pl}" x2="${W}" y1="${yy}" y2="${yy}" stroke="rgba(255,255,255,.07)"/><text x="${pl - 8}" y="${yy + 4}" text-anchor="end" font-size="12" fill="#6f8c7e">${lab(mx * f)}</text>`; });
+  cv.forEach((v, i) => { if (v === null) return; const hh = Math.max(1, v / mx * ch); s += `<rect x="${X(i + 1) - cw * .32}" y="${pt + ch - hh}" width="${cw * .64}" height="${hh}" rx="2" fill="${i + 1 === todayD ? '#6ee7b7' : '#10b981'}"/>`; });
+  s += `<polyline fill="none" stroke="#94a3b8" stroke-width="1.6" stroke-dasharray="4 3" points="${pv.map((v, i) => `${X(i + 1)},${Y(v)}`).join(' ')}"/>`;
+  for (let d = 1; d <= days; d += d === 1 ? 4 : 5) s += `<text x="${X(d)}" y="${H - 5}" text-anchor="middle" font-size="12" fill="#6f8c7e">${d}</text>`;
+  return s + '</svg>';
+}
+function renderChart(){
+  const agg = {}; DATA.projects.forEach(p => Object.keys(p.daily || {}).forEach(k => agg[k] = (agg[k] || 0) + p.daily[k]));
+  const d = new Date(DATA.asOf), y = d.getFullYear(), m = d.getMonth(), tot = sum(Object.keys(agg).filter(k => k.startsWith(`${y}-${pad(m + 1)}`)).map(k => agg[k]));
+  $('h_ch').innerHTML = `${t('ch')} · ${t('months')[m]} ${y}<span class="r"><span style="color:#10b981">▇</span> ${t('cur')} &nbsp;<span style="color:#94a3b8">┅</span> ${t('pre')}</span>`;
+  $('chart').innerHTML = barChart(agg, agg, y, m, d.getDate(), 700, 150);
+}
+function renderTicker(){
+  const crit = ALL.filter(x => x.lv === 'critical');
+  $('tk').className = crit.length ? 'bad' : ''; $('tkl').textContent = t('tick');
+  let txt;
+  if (OFFLINE) txt = t('offline');
+  else if (crit.length) txt = crit.slice(0, 6).map(x => `🔴 ${x.p.name}: ${L(x.ti)}`).join('     ·     ');
+  else if (ALL.length) txt = ALL.slice(0, 6).map(x => `🟠 ${x.p.name}: ${L(x.ti)}`).join('     ·     ');
+  else txt = `✓ ${t('ok')} · ${DATA.projects.length} ${t('projects')}`;
+  const el = $('tkt'); if (el.textContent !== txt) { el.textContent = txt; el.style.setProperty('--d', Math.max(25, txt.length * .28) + 's'); }
+}
+
+/* ---------- Spotlight ---------- */
+function buildSpot(){
+  const w = DATA.projects.slice().sort((a, b) => { const sa = LVL[sevOf(a.id)] ?? 3, sb = LVL[sevOf(b.id)] ?? 3; return sa - sb || b.kWp - a.kWp; });
+  SPOTL = w.map(p => p.id);
+}
+function renderSpot(){
+  const p = projOf(SPOTL[SPOT]); if (!p) { $('spot').innerHTML = ''; return; }
+  const s = stats(p), e = fmtE(s.mtd), pw = fmtP(p.powerKW), iss = ISS[p.id] || [];
+  $('spot').dataset.id = p.id;
+  $('spot').innerHTML = `<div><span class="tag ${seg(p)}">${t(seg(p))}</span><span class="tag ${p.status}">${t(p.status)}</span></div><div class="t">${esc(p.name)}</div>
+    <div class="m"><div>${t('power')}<b class="num">${pw[0]} ${pw[1]}</b></div><div>${t('month')}<b class="num">${e[0]} ${e[1]}</b></div><div>${t('capacity')}<b class="num">${fmt(p.kWp, 1)} kWp</b></div></div>
+    <div class="i">${iss.length ? `<span class="tag ${iss[0].lv}">${iss[0].lv === 'critical' ? '!' : '•'}</span>${esc(L(iss[0].ti))}` : `<span class="up">✓ ${t('ok')}</span>`}</div>`;
+}
+function spotNext(){ SPOT = (SPOT + 1) % Math.max(1, SPOTL.length); renderSpot(); renderMap(); RANKP++; renderRank(); }
+
+/* =====================================================================
+ *  ລາຍລະອຽດໂຄງການ · Detail modal
+ * ===================================================================== */
+function openMd(id){
+  const p = projOf(id); if (!p) return; MDID = id; clearTimeout(MDT); MDT = setTimeout(closeMd, 60000);
+  const s = stats(p), A = analyse(p), iss = ISS[id] || [], e1 = fmtE(p.todayKWh), e2 = fmtE(s.mtd), pw = fmtP(p.powerKW), d = new Date(DATA.asOf);
+  const byInv = {}; A.ss.forEach(x => (byInv[x.inv.id] = byInv[x.inv.id] || []).push(x));
+  const invs = p.inverters.map(i => { const a = byInv[i.id] || [], mn = a.length ? Math.min(...a.map(x => x.peer)) : null; return { i, a, mn, off: i.status === 'OFFLINE' }; })
+    .sort((x, y) => (y.off - x.off) || ((x.mn ?? 9) - (y.mn ?? 9)));
+  const cell = x => `<i title="ST${x.s.n} ${Math.round(x.peer * 100)}%" style="background:${x.peer < .1 ? '#f87171' : x.peer < CFG.PEER_CRIT ? '#fb923c' : x.peer < CFG.PEER_WARN ? '#fbbf24' : '#10b981'}"></i>`;
+  const MAXR = 7;
+  $('mdb').innerHTML = `
+   <div id="mdh"><h3>${esc(p.name)}</h3><span class="tag ${seg(p)}">${t(seg(p))}</span><span class="tag ${p.status}">${t(p.status)}</span><span style="color:var(--mut)">${esc(p.place || '')}</span>
+     <div class="x"><button class="btn" onclick="stepMd(-1)">${t('prev')}</button><button class="btn" onclick="stepMd(1)">${t('next')}</button><button class="btn" onclick="closeMd()">✕ ${t('close')}</button></div></div>
+   <div id="mdk"><div><small>${t('power')}</small><b class="num">${pw[0]}<small>${pw[1]}</small></b></div><div><small>${t('today')}</small><b class="num">${e1[0]}<small>${e1[1]}</small></b></div>
+     <div><small>${t('month')} (${t('vsPrev')})</small><b class="num">${e2[0]}<small>${e2[1]}</small></b><span style="font-size:.9rem">${dHtml(s.delta)}</span></div>
+     <div><small>${t('yv')}</small><b class="num">${fmt(s.yieldMtd, 1)}<small>kWh/kWp</small></b></div><div><small>${t('capacity')}</small><b class="num">${fmt(p.kWp, 1)}<small>kWp</small></b></div></div>
+   <div id="mdg"><div class="card" style="padding:16px 20px"><h2>${t('ch')} · ${t('months')[d.getMonth()]} <span class="r"><span style="color:#10b981">▇</span> ${t('cur')} &nbsp;<span style="color:#94a3b8">┅</span> ${t('pre')}</span></h2>
+        <div style="height:200px">${barChart(p.daily, p.daily, d.getFullYear(), d.getMonth(), d.getDate(), 760, 200)}</div>
+        <h2 style="margin-top:1rem">${t('inv')} <span class="r">${p.inverters.length} Inverter</span></h2>
+        ${invs.slice(0, MAXR).map(r => `<div class="ivr"><b>${esc(r.i.id)}</b><span class="num">${fmt(r.i.kWp, 1)} kWp</span><div class="cells">${r.off ? `<span class="dn">${t('off')}</span>` : r.a.map(cell).join('')}</div>
+          <span class="num" style="text-align:right;color:${r.off || (r.mn !== null && r.mn < CFG.PEER_WARN) ? 'var(--bad)' : 'var(--pri)'}">${r.off ? '✕' : r.mn === null ? '—' : Math.round(r.mn * 100) + '%'}</span></div>`).join('')}
+        ${invs.length > MAXR ? `<div class="ks">+ ${invs.length - MAXR} ${t('more')} Inverter</div>` : ''}</div>
+     <div class="card" style="padding:16px 22px"><h2>${t('iss')}</h2>
+        ${iss.length ? iss.slice(0, 5).map(x => `<div class="at" style="cursor:default"><div class="ic">${x.lv === 'critical' ? '🔴' : x.lv === 'warning' ? '🟠' : '🔵'}</div><div><b>${esc(L(x.ti))}</b>${x.de ? `<div class="ti" style="color:var(--mut)">${esc(x.de)}</div>` : ''}<div class="ac" style="font-size:.92rem;color:var(--ink);opacity:.85">➜ ${esc(L(x.ac))}</div></div></div>`).join('') : `<div class="okbox"><div>✓ ${t('noIss')}</div></div>`}</div></div>`;
+  $('md').hidden = false; SPOT = Math.max(0, SPOTL.indexOf(id));
+}
+function closeMd(){ $('md').hidden = true; MDID = null; clearTimeout(MDT); }
+function stepMd(d){ if (!MDID) return; const l = DATA.projects.map(p => p.id), i = (l.indexOf(MDID) + d + l.length) % l.length; openMd(l[i]); }
+document.addEventListener('click', e => {
+  if (e.target.id === 'md') return closeMd();
+  const g = e.target.closest('[data-id]'); if (g && g.dataset.id && !$('md').contains(e.target)) openMd(g.dataset.id);
+  const lb = e.target.closest('#lang b'); if (lb) setLang(lb.dataset.l);
+});
+
+/* =====================================================================
+ *  ພາສາ · Language + render all
+ * ===================================================================== */
+function setLang(l){ LANG = l; AUTOLANG = false; LS.set('lang', l); document.documentElement.lang = l; renderAll(); if (MDID) openMd(MDID); }
+function renderStatic(){
+  document.querySelectorAll('#lang b').forEach(b => b.classList.toggle('on', b.dataset.l === LANG));
+  $('sub').textContent = t('sub'); $('h_pw').textContent = t('pw'); $('h_td').textContent = t('td'); $('h_mo').textContent = t('mo'); $('h_cp').textContent = t('cp'); $('h_map').textContent = t('map');
+  $('modeP').className = 'pill ' + (MODE === 'live' ? 'live' : 'demo'); $('modeP').textContent = MODE === 'live' ? t('live') : t('demo');
+  const n = new Date(); $('date').textContent = LANG === 'lo' ? `${pad(n.getDate())} ${t('months')[n.getMonth()]} ${n.getFullYear()}` : n.toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
+  $('hint').textContent = t('hint');
+}
+function renderAll(){
+  if (!DATA) return;
+  ISS = {}; DATA.projects.forEach(p => ISS[p.id] = issuesOf(p)); ALL = DATA.projects.flatMap(p => ISS[p.id]).sort((a, b) => LVL[a.lv] - LVL[b.lv]);
+  const keep = SPOTL[SPOT]; buildSpot(); if (keep && SPOTL.indexOf(keep) >= 0) SPOT = SPOTL.indexOf(keep);
+  renderStatic(); renderKpi(); renderMap(); renderAttention(); renderRank(); renderChart(); renderSpot(); renderTicker();
+  const nc = ALL.filter(x => x.lv === 'critical').length; $('alP').hidden = !nc; $('alP').textContent = `🚨 ${nc} ${t('crit')}`; $('stage').classList.toggle('crit', nc > 0);
+  const age = (Date.now() - new Date(DATA.asOf)) / 6e4; const st = MODE === 'live' && (age > STALE_MIN || OFFLINE); $('stP').hidden = !st;
+  if (st) $('stP').textContent = OFFLINE ? '⚠ ' + t('offline') : `⚠ ${t('stale')} (${Math.round(age)} min)`;
+}
+function tick(){ const n = new Date(); $('clock').textContent = `${pad(n.getHours())}:${pad(n.getMinutes())}`; }
+tick(); setInterval(tick, 1000); setInterval(() => { if (!document.hidden) $('date').textContent = renderStatic() || $('date').textContent; }, 3600000);
+async function refresh(){
+  try { const d = clean(await load()); DATA = d; OFFLINE = false; $('err').hidden = true; renderAll(); }
+  catch(e){ if (DATA) { OFFLINE = true; renderAll(); } else { $('err').hidden = false; $('err').textContent = e.message || String(e); } }
+}
+refresh(); setInterval(refresh, REFRESH);
+setInterval(() => { if (DATA && !MDID) spotNext(); }, ROTATE);
+setInterval(() => { if (AUTOLANG && DATA) { LANG = LANG === 'lo' ? 'en' : 'lo'; renderAll(); } }, 25000);
+setTimeout(() => { $('hint').style.opacity = 0; }, 12000);
+</script>
+</body>
+</html>
