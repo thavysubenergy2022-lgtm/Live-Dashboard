@@ -124,6 +124,19 @@ body.cur{cursor:default}
 .ivr{display:grid;grid-template-columns:6.5rem 6rem 1fr 3.5rem;gap:.6rem;align-items:center;padding:.3rem 0;border-top:1px solid var(--line);font-size:.92rem}
 .ivr .cells{display:flex;gap:3px;flex-wrap:wrap}
 .ivr .cells i{width:.9rem;height:.9rem;border-radius:3px;display:block}
+#gear{cursor:pointer;font-size:1.1rem;padding:.3rem .8rem}#gear:hover{background:rgba(255,255,255,.12)}
+#st{position:absolute;inset:0;z-index:65;background:rgba(2,6,4,.82);backdrop-filter:blur(10px);display:grid;place-items:center}
+#stb{width:1300px;max-height:960px;overflow:auto;background:#0a1612;border:1px solid var(--line);border-radius:28px;padding:30px 40px;box-shadow:0 30px 80px rgba(0,0,0,.6)}
+#stb h3{margin:0 0 .2rem;font-size:2rem;font-weight:800;display:flex;align-items:center}#stb h3 .x{margin-left:auto}
+#stb h4{margin:1.1rem 0 .5rem;font-size:1.05rem;color:var(--mut);font-weight:700;letter-spacing:.3px}
+.sb{border:1px solid var(--line);background:var(--glass);color:var(--ink);border-radius:999px;padding:.45rem 1.1rem;font-size:1rem;font-weight:700;cursor:pointer;font-family:inherit}
+.sb.on{background:rgba(52,211,153,.2);border-color:var(--pri);color:var(--pri)}.sb:hover{background:rgba(255,255,255,.1)}
+.srow{display:flex;gap:.6rem;flex-wrap:wrap}
+.pjl{display:grid;grid-template-columns:1fr 1fr 1fr;gap:.4rem .9rem}
+.pj{display:flex;align-items:center;gap:.6rem;padding:.4rem .7rem;border:1px solid var(--line);border-radius:12px;background:var(--glass);cursor:pointer;font-size:.95rem;user-select:none}
+.pj.off{opacity:.45}.pj .bx{width:1.1rem;height:1.1rem;border-radius:4px;border:2px solid var(--mut);display:grid;place-items:center;font-size:.8rem;line-height:1;flex:none}
+.pj:not(.off) .bx{background:var(--pri);border-color:var(--pri);color:#04130c}.pj .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sn{color:var(--mut);font-size:.9rem;margin-top:.8rem}
 #err{position:absolute;inset:0;display:grid;place-items:center;font-size:1.7rem;color:var(--warn);z-index:70;background:var(--bg);text-align:center;padding:60px;line-height:1.6}
 #hint{position:absolute;right:30px;top:2px;font-size:.7rem;color:var(--dim);z-index:9;transition:opacity 2s}
 </style>
@@ -136,8 +149,10 @@ body.cur{cursor:default}
     <div class="sp"></div>
     <span class="pill stale" id="stP" hidden></span>
     <span class="pill bad" id="alP" hidden></span>
+    <span class="pill" id="grpP" hidden></span>
     <span class="pill" id="modeP"></span>
     <div id="lang"><b data-l="lo">ລາວ</b><b data-l="en">EN</b></div>
+    <span class="pill" id="gear" data-act="set" title="S">⚙</span>
     <div><div id="clock" class="num">--:--</div><div id="date"></div></div>
   </div>
 
@@ -166,6 +181,7 @@ body.cur{cursor:default}
   <div id="tk"><div class="lab" id="tkl"></div><div id="tkw"><span id="tkt"></span></div></div>
 
   <div id="md" hidden><div id="mdb"></div></div>
+  <div id="st" hidden><div id="stb"></div></div>
 </div>
 <div id="err" hidden></div>
 <div id="hint"></div>
@@ -177,7 +193,15 @@ body.cur{cursor:default}
  *  ການຕັ້ງຄ່າ · Settings   (?live=1  ?lang=lo|en|auto  ?rotate=12  ?fs=1.1)
  * ===================================================================== */
 const Q = new URLSearchParams(location.search);
-const ROTATE = Math.max(5, +Q.get('rotate') || 12) * 1000, REFRESH = 60000, STALE_MIN = 45;
+const REFRESH = 60000, STALE_MIN = 45;
+/* ---- ຕົວກອງ ແລະ ເວລາສະແດງ (ຈື່ໄວ້ໃນເຄື່ອງ; ?group=all|utility|rooftop|cycle  ?hide=id1,id2  ?rotate=12  ?gsec=30) ---- */
+const lsj = (k, d) => { try { const v = localStorage.getItem('tv_' + k); return v === null ? d : JSON.parse(v); } catch(e){ return d; } };
+const lss = (k, v) => { try { localStorage.setItem('tv_' + k, JSON.stringify(v)); } catch(e){} };
+let GRP = Q.get('group') || lsj('group', 'all'); if (['all', 'utility', 'rooftop', 'cycle'].indexOf(GRP) < 0) GRP = 'all';
+let HIDE = new Set(Q.get('hide') ? Q.get('hide').split(',') : lsj('hide', []));
+let ROT = Math.max(5, +Q.get('rotate') || lsj('rot', 12)), GSEC = Math.max(10, +Q.get('gsec') || lsj('gsec', 30));
+let CYC = 0, RAW = null, STOPEN = false;
+const isUtil = p => seg(p) === 'utility';
 let LANG = Q.get('lang') || LS.get('lang', 'lo'), AUTOLANG = LANG === 'auto'; if (AUTOLANG) LANG = 'lo'; if (LANG !== 'lo' && LANG !== 'en') LANG = 'lo';
 let FS = +(Q.get('fs') || LS.get('fs', '1')) || 1;
 const setFS = v => { FS = Math.min(1.5, Math.max(.7, v)); document.documentElement.style.setProperty('--fs', FS); LS.set('fs', String(FS)); };
@@ -216,7 +240,8 @@ addEventListener('keydown', e => {
   else if (k === '+' || k === '=') { setFS(FS + .05); }
   else if (k === '-' || k === '_') { setFS(FS - .05); }
   else if (k === '0') setFS(1);
-  else if (k === 'Escape') closeMd();
+  else if (k === 's' || k === 'S') { STOPEN ? closeSt() : openSt(); }
+  else if (k === 'Escape') { closeMd(); closeSt(); }
   else if (k === 'ArrowRight' && !$('md').hidden) stepMd(1);
   else if (k === 'ArrowLeft' && !$('md').hidden) stepMd(-1);
 });
@@ -433,13 +458,13 @@ document.addEventListener('click', e => {
 /* =====================================================================
  *  ພາສາ · Language + render all
  * ===================================================================== */
-function setLang(l){ LANG = l; AUTOLANG = false; LS.set('lang', l); document.documentElement.lang = l; renderAll(); if (MDID) openMd(MDID); }
+function setLang(l){ LANG = l; AUTOLANG = false; LS.set('lang', l); document.documentElement.lang = l; renderAll(); if (MDID) openMd(MDID); if (STOPEN) renderSt(); }
 function renderStatic(){
   document.querySelectorAll('#lang b').forEach(b => b.classList.toggle('on', b.dataset.l === LANG));
   $('sub').textContent = t('sub'); $('h_pw').textContent = t('pw'); $('h_td').textContent = t('td'); $('h_mo').textContent = t('mo'); $('h_cp').textContent = t('cp'); $('h_map').textContent = t('map');
   $('modeP').className = 'pill ' + (MODE === 'live' ? 'live' : 'demo'); $('modeP').textContent = MODE === 'live' ? t('live') : t('demo');
   const n = new Date(); $('date').textContent = LANG === 'lo' ? `${pad(n.getDate())} ${t('months')[n.getMonth()]} ${n.getFullYear()}` : n.toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
-  $('hint').textContent = t('hint');
+  $('hint').textContent = t('hint') + ' · S = ' + ST_T[LANG].set;
 }
 function renderAll(){
   if (!DATA) return;
@@ -450,14 +475,63 @@ function renderAll(){
   const age = (Date.now() - new Date(DATA.asOf)) / 6e4; const st = MODE === 'live' && (age > STALE_MIN || OFFLINE); $('stP').hidden = !st;
   if (st) $('stP').textContent = OFFLINE ? '⚠ ' + t('offline') : `⚠ ${t('stale')} (${Math.round(age)} min)`;
 }
+function curGroup(){ return GRP === 'cycle' ? (CYC ? 'rooftop' : 'utility') : GRP; }
+function applyFilter(reset){
+  if (!RAW) return;
+  let g = curGroup();
+  const pick = gg => RAW.projects.filter(p => !HIDE.has(p.id) && (gg === 'all' || (gg === 'utility' ? isUtil(p) : !isUtil(p))));
+  let list = pick(g);
+  if (!list.length && GRP === 'cycle') { CYC = 1 - CYC; g = curGroup(); list = pick(g); }   // ຂ້າມກຸ່ມທີ່ບໍ່ມີໂຄງການ
+  if (!list.length) { list = RAW.projects.slice(); g = 'all'; }                               // ກັນຈໍຫວ່າງ
+  const ids = new Set(list.map(p => p.id));
+  DATA = Object.assign({}, RAW, { projects: list, alarms: (RAW.alarms || []).filter(a => ids.has(a.pid)) });
+  if (reset) { SPOT = 0; RANKP = 0; }
+  const gp = $('grpP'); gp.hidden = (GRP === 'all' && !HIDE.size);
+  gp.textContent = g === 'utility' ? '☀ Utility · Solar Farm' : g === 'rooftop' ? '🏢 Rooftop · C&I + ' + t('res') : (HIDE.size ? '⚙ ' + list.length + '/' + RAW.projects.length : '');
+  gp.style.color = g === 'utility' ? '#60a5fa' : g === 'rooftop' ? '#a78bfa' : '';
+  renderAll();
+}
+const ST_T = {
+  lo: { ttl: 'ຕັ້ງຄ່າການສະແດງ', grp: 'ກຸ່ມທີ່ສະແດງ', all: 'ທັງໝົດ', ut: 'Utility · Solar Farm', rf: 'Rooftop (C&I + ເຮືອນ)', cy: 'ສະຫຼັບອັດຕະໂນມັດ Utility ↔ Rooftop', pj: 'ເລືອກໂຄງການທີ່ຈະສະແດງ', tm: 'ເວລາສະແດງ', rot: 'ປ່ຽນໂຄງການເດັ່ນທຸກໆ', gs: 'ສະຫຼັບກຸ່ມທຸກໆ', sec: 'ວິນາທີ', sa: 'ເລືອກທັງໝົດ', sn: 'ເອົາອອກທັງໝົດ', cl: 'ປິດ', note: 'ຄ່າທີ່ຕັ້ງຈະຖືກຈື່ໄວ້ໃນຈໍນີ້. ກົດ S ເພື່ອເປີດ/ປິດ.', set: 'ຕັ້ງຄ່າ' },
+  en: { ttl: 'Display settings', grp: 'Show group', all: 'All', ut: 'Utility · Solar Farm', rf: 'Rooftop (C&I + Residential)', cy: 'Auto-alternate Utility ↔ Rooftop', pj: 'Choose projects to display', tm: 'Display time', rot: 'Change spotlight every', gs: 'Switch group every', sec: 'sec', sa: 'Select all', sn: 'Clear all', cl: 'Close', note: 'Settings are remembered on this screen. Press S to open/close.', set: 'settings' }
+};
+function openSt(){ STOPEN = true; renderSt(); $('st').hidden = false; }
+function closeSt(){ STOPEN = false; $('st').hidden = true; }
+function saveSt(){ lss('group', GRP); lss('hide', [...HIDE]); lss('rot', ROT); lss('gsec', GSEC); }
+function renderSt(){
+  const T = ST_T[LANG], ps = RAW ? RAW.projects.slice().sort((a, b) => (isUtil(b) - isUtil(a)) || b.kWp - a.kWp) : [];
+  const sel = (id, arr, cur) => `<select id="${id}" style="background:var(--glass);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:.35rem .6rem;font-size:1rem;font-family:inherit">${arr.map(v => `<option value="${v}"${v === cur ? ' selected' : ''}>${v}</option>`).join('')}</select>`;
+  $('stb').innerHTML = `<h3>⚙ ${T.ttl}<span class="x"><button class="sb" data-act="stclose">${T.cl} ✕</button></span></h3>
+    <h4>${T.grp}</h4><div class="srow">${[['all', T.all], ['utility', T.ut], ['rooftop', T.rf], ['cycle', T.cy]].map(([k, l]) => `<button class="sb${GRP === k ? ' on' : ''}" data-grp="${k}">${l}</button>`).join('')}</div>
+    <h4>${T.pj} (${ps.length - ps.filter(p => HIDE.has(p.id)).length}/${ps.length})</h4>
+    <div class="srow" style="margin-bottom:.6rem"><button class="sb" data-act="sall">${T.sa}</button><button class="sb" data-act="snone">${T.sn}</button></div>
+    <div class="pjl">${ps.map(p => `<div class="pj${HIDE.has(p.id) ? ' off' : ''}" data-pid="${esc(p.id)}"><span class="bx">${HIDE.has(p.id) ? '' : '✓'}</span><span class="tag ${seg(p)}">${t(seg(p))}</span><span class="nm">${esc(p.name)}</span></div>`).join('')}</div>
+    <h4>${T.tm}</h4><div class="srow" style="align-items:center;gap:1.2rem"><span>${T.rot} ${sel('selRot', [5, 8, 12, 20, 30, 60], ROT)} ${T.sec}</span><span>${T.gs} ${sel('selG', [15, 30, 60, 120, 300], GSEC)} ${T.sec}</span></div>
+    <div class="sn">${T.note}</div>`;
+}
+document.addEventListener('click', e => {
+  if (e.target.id === 'st') return closeSt();
+  const b = e.target.closest('#st [data-grp],#st [data-pid],#st [data-act]'); if (!b) { const gb = e.target.closest('#gear'); if (gb) openSt(); return; }
+  if (b.dataset.grp) { GRP = b.dataset.grp; CYC = 0; }
+  else if (b.dataset.pid) { HIDE.has(b.dataset.pid) ? HIDE.delete(b.dataset.pid) : HIDE.add(b.dataset.pid); }
+  else if (b.dataset.act === 'stclose') return closeSt();
+  else if (b.dataset.act === 'sall') HIDE.clear();
+  else if (b.dataset.act === 'snone') { HIDE = new Set(RAW.projects.map(p => p.id)); HIDE.delete(RAW.projects[0].id); }   // ຢ່າງໜ້ອຍ 1 ໂຄງການ
+  saveSt(); renderSt(); applyFilter(true);
+});
+document.addEventListener('change', e => {
+  if (e.target.id === 'selRot') ROT = +e.target.value; else if (e.target.id === 'selG') GSEC = +e.target.value; else return;
+  saveSt();
+});
 function tick(){ const n = new Date(); $('clock').textContent = `${pad(n.getHours())}:${pad(n.getMinutes())}`; }
 tick(); setInterval(tick, 1000); setInterval(() => { if (!document.hidden) $('date').textContent = renderStatic() || $('date').textContent; }, 3600000);
 async function refresh(){
-  try { const d = clean(await load()); DATA = d; OFFLINE = false; $('err').hidden = true; renderAll(); }
+  try { const d = clean(await load()); RAW = d; OFFLINE = false; $('err').hidden = true; applyFilter(false); }
   catch(e){ if (DATA) { OFFLINE = true; renderAll(); } else { $('err').hidden = false; $('err').textContent = e.message || String(e); } }
 }
 refresh(); setInterval(refresh, REFRESH);
-setInterval(() => { if (DATA && !MDID) spotNext(); }, ROTATE);
+(function rotLoop(){ setTimeout(() => { if (DATA && !MDID && !STOPEN) spotNext(); rotLoop(); }, ROT * 1000); })();
+(function grpLoop(){ setTimeout(() => { if (GRP === 'cycle' && RAW && !MDID && !STOPEN) { CYC = 1 - CYC; applyFilter(true); } grpLoop(); }, GSEC * 1000); })();
 setInterval(() => { if (AUTOLANG && DATA) { LANG = LANG === 'lo' ? 'en' : 'lo'; renderAll(); } }, 25000);
 setTimeout(() => { $('hint').style.opacity = 0; }, 12000);
 </script>

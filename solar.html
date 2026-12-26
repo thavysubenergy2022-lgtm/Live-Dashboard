@@ -56,7 +56,8 @@ main{max-width:1320px;margin:0 auto;padding:14px 16px 40px}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .sp{flex:1}
 /* kpis */
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(178px,1fr));gap:12px;margin-bottom:14px}
+.kgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(178px,1fr));gap:12px}
+.kblock{border-left:5px solid var(--line);padding:2px 0 2px 12px;margin-bottom:16px}.kh{display:flex;align-items:baseline;gap:10px;margin:0 0 8px;font-size:15px}.kh span{color:var(--mut);font-size:12px}
 .kpi{padding:14px 16px}
 .kpi .l{font-size:12px;color:var(--mut);font-weight:600}
 .kpi .v{font-size:27px;font-weight:800;line-height:1.15;margin-top:2px}
@@ -78,7 +79,7 @@ main{max-width:1320px;margin:0 auto;padding:14px 16px 40px}
 @media(max-width:900px){.g2{grid-template-columns:1fr}.top .sub{display:none}}
 #map{height:480px;border-radius:12px;overflow:hidden;background:var(--soft);border:1px solid var(--line)}
 @media(max-width:600px){#map{height:340px}.top{gap:8px;padding-left:10px;padding-right:10px}.top img{display:none}.top h1{font-size:15px}.pill{font-size:11px;padding:3px 8px}
-  .kpis{grid-template-columns:1fr 1fr;gap:8px}.kpi{padding:12px}.kpi .v{font-size:22px}main{padding:10px 10px 40px}.card{padding:12px}}
+  .kgrid{grid-template-columns:1fr 1fr;gap:8px}.kblock{padding-left:8px}.kpi{padding:12px}.kpi .v{font-size:22px}main{padding:10px 10px 40px}.card{padding:12px}}
 .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--mut);margin-top:8px}
 .legend span{display:inline-flex;align-items:center;gap:5px}
 /* markers */
@@ -176,7 +177,7 @@ a.lk{color:var(--pri);font-weight:600;text-decoration:none}
 </header>
 
 <main>
-  <section class="kpis" id="kpis"></section>
+  <section id="kpis"></section>
 
   <div class="bar" id="segChips"></div>
 
@@ -416,24 +417,31 @@ function lowRank(){
  *  ສະແດງຜົນ
  * ====================================================================== */
 function renderAll(){ renderKpis(); renderChips(); renderMap(); renderRank(); renderChart(); renderDeep(); renderAlarms(); }
-function renderKpis(){
-  const all = DATA.projects, v = visible(), tot = sum(v.map(p => p.kWp)), segs = { utility: 0, ci: 0, res: 0 };
+function kpiCards(v, subSeg){
+  const tot = sum(v.map(p => p.kWp)), segs = { utility: 0, ci: 0, res: 0 };
   v.forEach(p => segs[seg(p)] += p.kWp);
   const nOp = v.filter(p => p.status === 'OPERATE').length, nPa = v.filter(p => p.status === 'PARTIAL').length, nSt = v.filter(p => p.status === 'STOPPED').length;
   const pw = sum(v.map(p => p.powerKW)), ac = sum(v.map(p => p.acKW));
   const td = sum(v.map(p => p.todayKWh)), st = v.map(stats), mtd = sum(st.map(s => s.mtd)), prev = sum(st.map(s => s.prev));
   const e1 = fmtE(td), e2 = fmtE(mtd), p1 = fmtP(pw);
-  $('kpis').innerHTML = `
-   <div class="card kpi"><div class="l">ກຳລັງຕິດຕັ້ງລວມ</div><div class="v num">${fmt(tot / 1000, 2)}<small>MWp</small></div>
-     <div class="segbar">${Object.keys(segs).map(k => `<i style="width:${tot ? segs[k] / tot * 100 : 0}%;background:${SEGS[k][1]}" title="${SEGS[k][0]}"></i>`).join('')}</div>
-     <div class="s">${Object.keys(segs).filter(k => segs[k]).map(k => `<span style="color:${SEGS[k][1]}">●</span> ${k === 'utility' ? 'Utility' : k === 'ci' ? 'C&amp;I' : 'Res.'} ${fmt(segs[k] / 1000, 2)}`).join(' · ')}</div></div>
+  const subs = subSeg ? `<div class="segbar">${Object.keys(segs).filter(k => k !== 'utility').map(k => `<i style="width:${tot ? segs[k] / tot * 100 : 0}%;background:${SEGS[k][1]}" title="${SEGS[k][0]}"></i>`).join('')}</div>
+     <div class="s">${Object.keys(segs).filter(k => k !== 'utility' && segs[k]).map(k => `<span style="color:${SEGS[k][1]}">●</span> ${k === 'ci' ? 'C&amp;I' : 'Res.'} ${fmt(segs[k] / 1000, 2)}`).join(' · ')}</div>` : '';
+  return `
+   <div class="card kpi"><div class="l">ກຳລັງຕິດຕັ້ງລວມ</div><div class="v num">${fmt(tot / 1000, 2)}<small>MWp</small></div>${subs}</div>
    <div class="card kpi"><div class="l">ສະຖານະໂຄງການ (${v.length})</div><div class="v num" style="color:var(--ok)">${nOp}<small>ກຳລັງຜະລິດ</small></div>
      <div class="s">${nPa ? `<span style="color:var(--warn)">! ບາງສ່ວນ ${nPa}</span> · ` : ''}${nSt ? `<span style="color:var(--bad)">✕ ຢຸດ ${nSt}</span>` : '<span>ບໍ່ມີໂຄງການຢຸດ</span>'}</div></div>
    <div class="card kpi"><div class="l">ກຳລັງຜະລິດຕອນນີ້</div><div class="v num">${p1[0]}<small>${p1[1]}</small></div>
      <div class="segbar"><i style="width:${ac ? Math.min(100, pw / ac * 100) : 0}%;background:var(--pri)"></i></div><div class="s">${ac ? fmt(pw / ac * 100, 0) : 0}% ຂອງກຳລັງ AC ${fmt(ac / 1000, 2)} MW</div></div>
    <div class="card kpi"><div class="l">ພະລັງງານມື້ນີ້</div><div class="v num">${e1[0]}<small>${e1[1]}</small></div><div class="s">ສະສົມຮອດ ${new Date(DATA.asOf).toTimeString().slice(0, 5)}</div></div>
    <div class="card kpi"><div class="l">ພະລັງງານເດືອນນີ້</div><div class="v num">${e2[0]}<small>${e2[1]}</small></div><div class="s">ທຽບເດືອນກ່ອນ (ຊ່ວງວັນດຽວກັນ) ${dHtml(prev ? mtd / prev - 1 : null)}</div></div>
-   <div class="card kpi"><div class="l">Yield ເດືອນນີ້</div><div class="v num">${tot ? fmt(mtd / tot, 1) : 0}<small>kWh/kWp</small></div><div class="s">ເປັນທຳຕໍ່ຂະໜາດ — ໃຊ້ທຽບທຸກໂຄງການ</div></div>`;
+   <div class="card kpi"><div class="l">Yield ເດືອນນີ້</div><div class="v num">${tot ? fmt(mtd / tot, 1) : 0}<small>kWh/kWp</small></div><div class="s">kWh ຕໍ່ 1 kWp — ໃຊ້ທຽບໂຄງການ</div></div>`;
+}
+/* ສະຫຼຸບແຍກເປັນບລັອກ: Utility (Solar Farm) ແລະ Rooftop (C&I + Residential) — ບໍ່ລວມກັນ */
+function renderKpis(){
+  const v = visible(), ut = v.filter(p => seg(p) === 'utility'), rf = v.filter(p => seg(p) !== 'utility');
+  const block = (title, color, list, subSeg) => list.length ? `<div class="kblock" style="border-left-color:${color}"><div class="kh"><b style="color:${color}">${title}</b><span>${list.length} ໂຄງການ</span></div><div class="kgrid">${kpiCards(list, subSeg)}</div></div>` : '';
+  const html = block('☀️ Utility · Solar Farm', SEGS.utility[1], ut, false) + block('🏢 Rooftop · C&amp;I + Residential', SEGS.ci[1], rf, true);
+  $('kpis').innerHTML = html || '<div class="card">ບໍ່ມີໂຄງການ</div>';
 }
 function renderChips(){
   const cnt = k => DATA.projects.filter(p => k === 'all' || seg(p) === k).length;
@@ -455,8 +463,14 @@ function renderMap(){
   if (typeof L === 'undefined'){ renderFallbackMap(v); return; }
   if (!map){
     map = L.map(box, { zoomControl: true, scrollWheelZoom: false }).setView([18.2, 103.5], 6);
-    const dark = matchMedia('(prefers-color-scheme: dark)').matches || document.documentElement.dataset.theme === 'dark';
-    L.tileLayer(`https://{s}.basemaps.cartocdn.com/${dark ? 'dark_all' : 'light_all'}/{z}/{x}/{y}{r}.png`, { maxZoom: 18, attribution: '© OpenStreetMap · © CARTO' }).addTo(map);
+    // ແຜນທີ່ດາວທຽມ (Esri World Imagery) + ຊື່ສະຖານທີ່; ສະລັບເປັນແຜນທີ່ຖະໜົນ (OpenStreetMap) ໄດ້ທີ່ປຸ່ມມຸມຂວາເທິງ
+    const sat = L.layerGroup([
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 17, attribution: 'Tiles © Esri — Esri, Maxar, Earthstar Geographics, and the GIS User Community' }),
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 17 })
+    ]);
+    const osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap contributors' });
+    sat.addTo(map);
+    L.control.layers({ '🛰️ ດາວທຽມ': sat, '🗺️ ແຜນທີ່': osm }, null, { position: 'topright', collapsed: false }).addTo(map);
     layer = L.layerGroup().addTo(map);
   }
   layer.clearLayers();
