@@ -62,7 +62,11 @@ body.cur{cursor:default}
 #mapc h2{position:absolute;left:22px;top:16px;z-index:3;margin:0}
 #map{position:absolute;inset:0}
 #map>svg{width:100%;height:100%;display:block}
-#lmap{position:absolute;inset:0;background:#0a1612}
+#lmap{position:absolute;inset:0;background:#0a1612;z-index:0}
+#mz{position:absolute;right:20px;top:118px;z-index:5;display:flex;flex-direction:column;gap:8px}
+#mz button{width:54px;height:54px;border-radius:14px;border:1px solid var(--line);background:rgba(6,17,13,.82);color:#fff;font-size:26px;font-weight:800;cursor:pointer;font-family:inherit}
+#mz button.on{background:#0b6b4a;border-color:#34d399}
+#mz button.sm{font-size:15px}
 .leaflet-container{font-family:inherit}
 .tvm{position:relative}
 .tvm .d{position:absolute;border-radius:50%;border:3px solid #06110d;box-shadow:0 0 0 2px rgba(255,255,255,.55),0 2px 10px rgba(0,0,0,.6);text-align:center;font-weight:800;color:#2b0707}
@@ -180,7 +184,7 @@ body.cur{cursor:default}
       <div class="card"><h2 id="h_cp"></h2><div class="kv num" id="kC">—</div><div class="segbar" id="kSeg"></div><div class="lg" id="kCs"></div><div class="stt num" id="kSt"></div></div>
     </div>
 
-    <div class="card" id="mapc"><h2 id="h_map"></h2><div id="mlegend"></div><div id="map"></div><div id="geow"></div>
+    <div class="card" id="mapc"><h2 id="h_map"></h2><div id="mlegend"></div><div id="map"></div><div id="mz" hidden><button data-mz="in" title="Z">+</button><button data-mz="out" title="X">−</button><button class="sm" data-mz="fit" title="C">⤢</button><button class="sm" data-mz="follow" title="V">🎯</button></div><div id="geow"></div>
       <div id="spot"></div></div>
 
     <div id="colC">
@@ -210,6 +214,7 @@ const REFRESH = 60000, STALE_MIN = 45;
 const lsj = (k, d) => { try { const v = localStorage.getItem('tv_' + k); return v === null ? d : JSON.parse(v); } catch(e){ return d; } };
 const lss = (k, v) => { try { localStorage.setItem('tv_' + k, JSON.stringify(v)); } catch(e){} };
 let MAPT = Q.get('map') || lsj('map', 'sat'); if (MAPT !== 'svg') MAPT = 'sat';
+let MFOL = Q.get('follow') ? Q.get('follow') === '1' : lsj('follow', false);
 let GRP = Q.get('group') || lsj('group', 'all'); if (['all', 'utility', 'rooftop', 'cycle'].indexOf(GRP) < 0) GRP = 'all';
 let HIDE = new Set(Q.get('hide') ? Q.get('hide').split(',') : lsj('hide', []));
 let ROT = Math.max(5, +Q.get('rotate') || lsj('rot', 12)), GSEC = Math.max(10, +Q.get('gsec') || lsj('gsec', 30));
@@ -248,6 +253,7 @@ let ct; addEventListener('mousemove', () => { document.body.classList.add('cur')
 const toggleFull = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {});
 addEventListener('keydown', e => {
   const k = e.key;
+  if (k === 'z' || k === 'Z') return mzAct('in'); if (k === 'x' || k === 'X') return mzAct('out'); if (k === 'c' || k === 'C') return mzAct('fit'); if (k === 'v' || k === 'V') return mzAct('follow');
   if (k === 'f' || k === 'F') toggleFull();
   else if (k === 'l' || k === 'L') setLang(LANG === 'lo' ? 'en' : 'lo');
   else if (k === '+' || k === '=') { setFS(FS + .05); }
@@ -377,17 +383,27 @@ function renderLeaflet(){
     const m = LF.marker(pos[p.id], { icon: LF.divIcon({ className: '', html, iconSize: [W, W], iconAnchor: [r, r] }), zIndexOffset: sel ? 1000 : 0 }).addTo(LML);
     if (seg(p) === 'utility' || sv === 'critical' || sel) m.bindTooltip(esc(p.name), { permanent: true, direction: 'right', offset: [r + 4, 0], className: 'tvl' });
   });
-  const sig = DATA.projects.map(p => p.id).sort().join('|');
-  if (sig !== LSIG) {
+  const sig = DATA.projects.map(p => p.id).sort().join('|'), sp = SPOTL[SPOT];
+  if (MFOL && pos[sp]) { const k = 'f' + sp; if (k !== LSIG) { LSIG = k; LM.flyTo(pos[sp], 13, { duration: 1.2 }); } }
+  else if (sig !== LSIG) {
     LSIG = sig; const pts = DATA.projects.map(p => pos[p.id]);
     if (pts.length === 1) LM.setView(pts[0], 12); else LM.fitBounds(LF.latLngBounds(pts), { padding: [110, 110], maxZoom: 13, animate: false });
   }
   return dup;
 }
+function mzAct(a){
+  if (!LM) return;
+  if (a === 'in') LM.zoomIn(1); else if (a === 'out') LM.zoomOut(1);
+  else if (a === 'fit') { MFOL = false; lss('follow', false); LSIG = ''; renderMap(); }
+  else if (a === 'follow') { MFOL = !MFOL; lss('follow', MFOL); LSIG = ''; renderMap(); }
+  mzBtn();
+}
+function mzBtn(){ const f = document.querySelector('#mz [data-mz=follow]'); if (f) f.classList.toggle('on', MFOL); }
 function renderMap(){
-  let dup = 0;
+  let dup = 0; $('mz').hidden = !(MAPT === 'sat' && window.LF);
   if (MAPT === 'sat' && window.LF) { try { dup = renderLeaflet(); } catch (e) { console.error(e); MAPT = 'svg'; } }
   if (MAPT !== 'sat' || !window.LF) { LM = null; LML = null; LSIG = ''; const m = mapSvg(); $('map').innerHTML = m.svg; dup = m.dup; }
+  mzBtn();
   $('geow').textContent = dup ? t('geo')(DATA.projects.filter(p => p.noGeo).length || dup) : '';
   $('mlegend').innerHTML = `<i style="background:#34d399"></i>${t('OPERATE')}<i style="background:#fbbf24"></i>${t('PARTIAL')}<i style="background:#f87171"></i>${t('STOPPED')}<br><span style="color:var(--dim)">● ${LANG === 'lo' ? 'ຂະໜາດຈຸດ = ກຳລັງຕິດຕັ້ງ' : 'dot size = installed kWp'}</span>`;
 }
@@ -563,6 +579,7 @@ function renderSt(){
     <div class="sn">${T.note}</div>`;
 }
 document.addEventListener('click', e => {
+  const zb = e.target.closest('#mz [data-mz]'); if (zb) return mzAct(zb.dataset.mz);
   if (e.target.id === 'st') return closeSt();
   const b = e.target.closest('#st [data-grp],#st [data-map],#st [data-pid],#st [data-act]'); if (!b) { const gb = e.target.closest('#gear'); if (gb) openSt(); return; }
   if (b.dataset.map) { MAPT = b.dataset.map; LM = null; LML = null; LSIG = ''; }
