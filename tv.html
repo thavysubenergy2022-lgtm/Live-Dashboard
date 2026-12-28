@@ -291,8 +291,10 @@ function issuesOf(p){
     { lo: 'ກວດ Grid / Breaker AC / Data logger ແລ້ວສົ່ງທີມ O&M ໄປກວດໜ້າງານ', en: 'Check grid, AC breaker and data logger; dispatch the O&M team' });
   else if (offl.length) add('critical', { lo: `Inverter ອອບລາຍ ${offl.length}/${p.inverters.length} ໜ່ວຍ`, en: `${offl.length}/${p.inverters.length} inverter(s) offline` }, offl.slice(0, 4).map(i => i.id).join(', '),
     { lo: 'ກວດ Breaker AC, ການສື່ສານ (Data logger) ແລະ Fault code ຂອງ Inverter', en: 'Check AC breaker, communication (data logger) and inverter fault code' });
-  const live = A.ss.filter(x => x.inv.status !== 'OFFLINE'), nm = x => `${x.inv.id}-ST${pad(x.s.n)}`;
+  const live0 = A.ss.filter(x => x.inv.status !== 'OFFLINE'), limd = live0.filter(x => x.lim && x.peer < CFG.PEER_WARN), live = live0.filter(x => !x.lim), nm = x => `${x.inv.id}-ST${pad(x.s.n)}`;
   const dead = live.filter(x => x.peer < .1), crit = live.filter(x => x.peer >= .1 && x.peer < CFG.PEER_CRIT), low = live.filter(x => x.peer >= CFG.PEER_CRIT && x.peer < CFG.PEER_WARN);
+  if (limd.length) add('info', { lo: `String ຈຳກັດກຳລັງຕາມໂຫຼດ ${limd.length} ສາຍ (ບໍ່ແມ່ນຄວາມຜິດພາດ)`, en: `${limd.length} string(s) load-limited (not a fault)` }, limd.slice(0, 4).map(nm).join(', ') + (limd.length > 4 ? ' …' : ''),
+    { lo: 'Inverter ຫຼຸດກຳລັງຕາມໂຫຼດ/Export limit — ແຮງດັນ DC ຍັງປົກກະຕິ. ບໍ່ຕ້ອງໄປກວດໜ້າງານ ຖ້າໂຫຼດເພີ່ມແລ້ວກັບມາຜະລິດ', en: 'Inverter is derating to load / export limit — DC voltage is normal. No site visit needed if output recovers when load rises' });
   if (dead.length) add('critical', { lo: `String ບໍ່ຜະລິດ ${dead.length} ສາຍ`, en: `${dead.length} string(s) not producing` }, dead.slice(0, 4).map(nm).join(', ') + (dead.length > 4 ? ' …' : ''),
     { lo: 'ເບິ່ງ Fuse / ສາຍ DC / ຂົ້ວ MC4 ຫຼຸດ ຫຼື ຂາດ', en: 'Check fuse, DC cable and loose/broken MC4 connectors' });
   if (crit.length) add('critical', { lo: `String ຜະລິດຕ່ຳກວ່າ 50% ຂອງໝູ່ ${crit.length} ສາຍ`, en: `${crit.length} string(s) below 50% of peers` }, crit.slice(0, 4).map(nm).join(', ') + (crit.length > 4 ? ' …' : ''),

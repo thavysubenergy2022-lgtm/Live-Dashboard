@@ -99,9 +99,31 @@ function stats(p){
 }
 const dHtml = d => d === null ? '<span class="d-0">—</span>' : `<span class="${d > .005 ? 'd-up' : d < -.005 ? 'd-dn' : 'd-0'}">${d > .005 ? '▲' : d < -.005 ? '▼' : '■'} ${fmt(Math.abs(d) * 100, 1)}%</span>`;
 function strWeek(s){ const tw = sum(s.wk.slice(7)), lw = sum(s.wk.slice(0, 7)); return { tw, lw, ty: tw / s.kWp, ly: lw / s.kWp }; }
+/* ແຍກ "ຈຳກັດກຳລັງຕາມໂຫຼດ (curtailment)" ອອກຈາກ "String ເສຍ":
+ *  ① ຕອນນີ້: ກາງວັນ, Inverter ຍັງຜະລິດ ແຕ່ບາງ String ກະແສ≈0 ໃນຂະນະທີ່ ແຮງດັນ DC ຄ້າງສູງ (≈Voc) = Inverter ບໍ່ດຶງ ບໍ່ແມ່ນສາຍຂາດ/Fuse ຂາດ (ຖ້າຂາດ ແຮງດັນຈະ≈0)
+ *  ② ຍ້ອນຫຼັງ 7 ມື້: String ຕ່ຳບາງມື້ ແຕ່ກັບມາປົກກະຕິບາງມື້ (ຕາມໂຫຼດ) — ຄວາມເສຍຈິງຈະຕ່ຳທຸກມື້ຢ່າງສະໝ່ຳສະເໝີ */
+function limitNow(p){
+  const t = new Date(DATA.asOf), h = t.getHours() + t.getMinutes() / 60, res = {};
+  if (h < 9 || h > 15) return res;
+  p.inverters.forEach(i => {
+    if (i.status === 'OFFLINE' || !(i.powerKW > 0)) return;
+    const act = i.strings.filter(s => s.iDC > 1 && s.powerKW > .05); if (!act.length) return;
+    const vAct = median(act.map(s => s.vDC)), idle = i.strings.filter(s => s.iDC < .3 && s.powerKW < .02);
+    const held = idle.filter(s => s.vDC >= Math.max(150, vAct * .7));
+    if (held.length && held.length >= idle.length * .7) res[i.id] = new Set(held.map(s => s.n));
+  });
+  return res;
+}
+function limitVaries(x, dayMed){
+  let low = 0, ok = 0;
+  for (let d = 7; d < 14; d++) { const m = dayMed[d]; if (!(m > 0) || !x.s.kWp) continue; const r = (x.s.wk[d] / x.s.kWp) / m; if (r < .85) low++; else if (r >= .9) ok++; }
+  return low >= 2 && ok >= 2;
+}
 function analyse(p){   // ວິເຄາະ string ເຂົ້າ watchlist
   const ss = []; p.inverters.forEach(i => i.strings.forEach(s => ss.push({ inv: i, s, w: strWeek(s) })));
   const mT = median(ss.map(x => x.w.ty)), mL = median(ss.map(x => x.w.ly)), out = [];
+  const LN = limitNow(p), dayMed = []; for (let d = 7; d < 14; d++) dayMed[d] = median(ss.map(x => x.s.wk[d] / (x.s.kWp || 1)));
+  ss.forEach(x => { x.lim = (LN[x.inv.id] && LN[x.inv.id].has(x.s.n)) ? 'now' : (limitVaries(x, dayMed) ? 'var' : null); });
   ss.forEach(x => { x.peer = mT ? x.w.ty / mT : 1; x.chg = x.w.ly > 0 && mL > 0 ? (x.w.ty / x.w.ly) / (mT / mL) : null; });
   p.inverters.forEach(i => { if (i.status === 'OFFLINE') out.push({ p, inv: i.id, st: null, level: 'critical', why: 'Inverter ອອບລາຍ — ບໍ່ມີການຜະລິດ', hint: 'ກວດສະຖານະ Inverter, Breaker AC, ການສື່ສານ (Data logger)', tw: sum(i.strings.map(s => strWeek(s).tw)), lw: sum(i.strings.map(s => strWeek(s).lw)), pct: null }); });
   ss.filter(x => x.inv.status !== 'OFFLINE').forEach(x => {
@@ -109,6 +131,9 @@ function analyse(p){   // ວິເຄາະ string ເຂົ້າ watchlist
     if (!lowPeer && !drop) return;
     const crit = x.peer < CFG.PEER_CRIT;
     let hint = x.peer < .1 ? 'ເບິ່ງ Fuse / ສາຍ DC / ຂົ້ວ MC4 ຫຼຸດ ຫຼື ຂາດ' : x.peer < .75 ? 'ສົງໄສແຜງເສຍ / Bypass diode / ເງົາບັງ / MC4 ຕິດຕໍ່ບໍ່ດີ' : lowPeer ? 'ສົງໄສຝຸ່ນ / ເງົາບັງ / ແຜງເສື່ອມ — ວັດ IV Curve ປຽບທຽບ' : 'ເລີ່ມຕົກ — ຕິດຕາມຕໍ່ ແລະ ກວດຫຼັງອາທິດໜ້າ';
+    if (x.lim) { out.push({ p, inv: x.inv.id, st: x.s.n, level: 'info', lim: x.lim,
+      why: (x.lim === 'now' ? 'ຈຳກັດກຳລັງຕາມໂຫຼດ — ກະແສ≈0 ແຕ່ແຮງດັນ DC ຍັງສູງ' : 'ຜະລິດຕ່ຳບາງມື້ ກັບມາປົກກະຕິບາງມື້ (ສົງໄສຈຳກັດຕາມໂຫຼດ)') + ' · ບໍ່ແມ່ນຄວາມຜິດພາດ',
+      hint: 'ກວດ Export/Zero-export limit ແລະ ໂຫຼດ. ຖ້າໂຫຼດເພີ່ມແລ້ວກັບມາຜະລິດ = ປົກກະຕິ. ຖ້າແຮງດັນ DC≈0 ຫຼື ຕ່ຳທຸກມື້ ຈຶ່ງກວດ MC4/Fuse', tw: x.w.tw, lw: x.w.lw, pct: x.peer }); return; }
     out.push({ p, inv: x.inv.id, st: x.s.n, level: crit ? 'critical' : lowPeer ? 'warning' : 'info',
       why: lowPeer ? `ຕ່ຳກວ່າຄ່າກາງຂອງໂຄງການ ${fmt((1 - x.peer) * 100, 0)}%` : `ຕົກລົງ ${fmt((1 - x.chg) * 100, 0)}% ທຽບອາທິດກ່ອນ (ປັບຕາມອາກາດ)`,
       hint, tw: x.w.tw, lw: x.w.lw, pct: x.peer });
@@ -129,7 +154,7 @@ function lowRank(){
     if (A.ss.length >= 4 && A.mT) A.ss.forEach(x => { if (x.inv.status === 'OFFLINE') return;
       const lr = A.mL ? x.w.ly / A.mL : null;
       str.push({ p, inv: x.inv.id, st: x.s.n, y: x.w.ty, med: A.mT, ratio: x.peer, lastRatio: lr, chg: x.chg, tw: x.w.tw, lw: x.w.lw,
-        loss: Math.max(0, A.mT - x.w.ty) * x.s.kWp, tag: x.peer < .9 ? (lr !== null && lr < .9 ? 'persist' : 'new') : 'ok' }); });
+        loss: Math.max(0, A.mT - x.w.ty) * x.s.kWp, tag: x.lim ? 'limit' : x.peer < .9 ? (lr !== null && lr < .9 ? 'persist' : 'new') : 'ok' }); });
   });
   const by = (a, b) => a.ratio - b.ratio || b.loss - a.loss;
   return { inverters: inv.sort(by), strings: str.sort(by) };
