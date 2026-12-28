@@ -222,6 +222,8 @@ a.lk{color:var(--pri);font-weight:600;text-decoration:none}
       <div><h2>ວິເຄາະເຊີງເລິກ · Inverter / String</h2><p class="hint" style="margin:0">ປຽບທຽບການຜະລິດພາຍໃນໂຄງການ ແລະ ທຽບອາທິດກ່ອນ ເພື່ອຊ່ວຍທີມ O&amp;M ຫາສາເຫດ</p></div>
       <div class="sp"></div>
       <select id="dpProj" onchange="DEEP=this.value;SDET=null;renderDeep()"></select>
+      <button class="btn" onclick="exportWeek(false)" title="ສະຫຼຸບບັນຫາ 7 ມື້ຜ່ານມາ ຂອງໂຄງການທີ່ເລືອກ">📄 ລາຍງານ 7 ມື້</button>
+      <button class="btn" onclick="exportWeek(true)" title="ທຸກໂຄງການ">📄 ທຸກໂຄງການ</button>
     </div>
     <div class="tabs" id="dpTabs"></div>
     <div id="dpBody"></div>
@@ -648,6 +650,37 @@ function exportLow(){
   dl(`solar_lowest_${iso(new Date(DATA.asOf))}.csv`, [['ປະເພດ', 'ໂຄງການ', 'ອຸປະກອນ', '% ຂອງຄ່າກາງ', 'Yield 7 ມື້ (kWh/kWp)', 'ຄ່າກາງ', '% ອາທິດກ່ອນ', 'ສູນເສຍ/ອາທິດ (kWh)', 'ສະຖານະ'],
     ...R.inverters.filter(f).map(x => ['Inverter', x.p.name, x.inv, (x.ratio * 100).toFixed(0), x.y.toFixed(2), x.med.toFixed(2), x.lastRatio === null ? '' : (x.lastRatio * 100).toFixed(0), x.loss.toFixed(0), tn[x.tag]]),
     ...R.strings.filter(f).map(x => ['String', x.p.name, `${x.inv}-ST${pad(x.st)}`, (x.ratio * 100).toFixed(0), x.y.toFixed(2), x.med.toFixed(2), x.lastRatio === null ? '' : (x.lastRatio * 100).toFixed(0), x.loss.toFixed(1), tn[x.tag]])]);
+}
+/* ---------- ລາຍງານ 7 ມື້ຜ່ານມາ: ບັນຫາທີ່ເກີດຂຶ້ນໃນ 1 ອາທິດ (CSV ເປີດໃນ Excel) ---------- */
+function exportWeek(all){
+  const end = new Date(DATA.asOf), days = []; for (let k = 7; k >= 1; k--) days.push(new Date(end.getTime() - k * 864e5));
+  const dts = days.map(iso), ps = all ? DATA.projects.slice().sort((a, b) => b.kWp - a.kWp) : [projOf(DEEP)].filter(Boolean);
+  const kind = x => x.level === 'info' && x.lim ? 'ຈຳກັດຕາມໂຫຼດ (ບໍ່ແມ່ນຄວາມຜິດພາດ)' : x.st === null ? 'Inverter ອອບລາຍ' : x.pct !== null && x.pct < .1 ? 'String ບໍ່ຜະລິດ' : x.pct !== null && x.pct < CFG.PEER_CRIT ? 'String ຕ່ຳກວ່າ 50% ຂອງໝູ່' : x.pct !== null && x.pct < CFG.PEER_WARN ? 'String ຕ່ຳກວ່າໝູ່' : 'ຜະລິດຕົກລົງທຽບອາທິດກ່ອນ';
+  const lv = { critical: 'ດ່ວນ', warning: 'ເຝົ້າລະວັງ', info: 'ຕິດຕາມ' }, f1 = v => (Math.round(v * 10) / 10), R = [];
+  R.push(['ລາຍງານບັນຫາ 7 ມື້ຜ່ານມາ', `${dts[0]} ຫາ ${dts[6]}`, 'ສ້າງເມື່ອ', new Date(DATA.asOf).toLocaleString('en-GB')], []);
+  R.push(['1) ສະຫຼຸບໂຄງການ'], ['ໂຄງການ', 'ປະເພດ', 'kWp', 'ສະຖານະຕອນນີ້', ...dts, 'ລວມ 7 ມື້ kWh', 'Yield kWh/kWp', '7 ມື້ກ່ອນ kWh', 'ປ່ຽນແປງ %', 'ມື້ຜະລິດຕ່ຳ (ເບິ່ງອາກາດ)', 'ຈຳນວນບັນຫາ']);
+  const det = [], alr = [];
+  ps.forEach(p => {
+    const A = analyse(p), wk = i => p.inverters.reduce((a, v) => a + sum(v.strings.map(s => s.wk[i])), 0), has = p.inverters.some(v => v.strings.length);
+    const dly = dts.map((d, k) => has ? f1(wk(7 + k)) : f1(p.daily[d] || 0)), tw = sum(dly), lw = has ? sum([0, 1, 2, 3, 4, 5, 6].map(k => wk(k))) : null;
+    const md = median(dly.filter(v => v > 0)), low = dts.filter((d, k) => md > 0 && dly[k] < md * .7).map(d => d.slice(5));
+    const st = { OPERATE: 'ກຳລັງຜະລິດ', PARTIAL: 'ບາງສ່ວນ', STOPPED: 'ຢຸດ' }[p.status] || p.status;
+    R.push([p.name, { utility: 'Utility', ci: 'C&I', res: 'Residential' }[seg(p)], f1(p.kWp), st, ...dly, f1(tw), p.kWp ? (tw / p.kWp).toFixed(2) : '', lw === null ? '' : f1(lw), lw ? ((tw / lw - 1) * 100).toFixed(1) : '', low.join(' '), A.watch.length]);
+    A.watch.forEach(x => det.push([p.name, x.inv, x.st === null ? '' : `ST${pad(x.st)}`, lv[x.level], kind(x), x.why, x.pct === null ? '' : (x.pct * 100).toFixed(0), f1(x.tw), f1(x.lw), x.hint]));
+    (DATA.alarms || []).filter(a => String(a.pid) === String(p.id)).forEach(a => alr.push([p.name, a.device || '', a.level, a.msg || '', a.time ? new Date(a.time).toLocaleString('en-GB') : '']));
+  });
+  R.push([], ['2) ບັນຫາທີ່ພົບໃນ 7 ມື້'], ['ໂຄງການ', 'Inverter', 'String', 'ລະດັບ', 'ປະເພດບັນຫາ', 'ເຫດ', '% ຂອງຄ່າກາງ', '7 ມື້ນີ້ kWh', '7 ມື້ກ່ອນ kWh', 'ສິ່ງທີ່ຄວນກວດ']);
+  det.sort((a, b) => ['ດ່ວນ', 'ເຝົ້າລະວັງ', 'ຕິດຕາມ'].indexOf(a[3]) - ['ດ່ວນ', 'ເຝົ້າລະວັງ', 'ຕິດຕາມ'].indexOf(b[3]));
+  det.length ? det.forEach(r => R.push(r)) : R.push(['ບໍ່ພົບບັນຫາ']);
+  R.push([], ['3) ຜະລິດລາຍມື້ ຂອງ String ທີ່ມີບັນຫາ (kWh)'], ['ໂຄງການ', 'Inverter', 'String', 'ປະເພດ', ...dts, 'ມື້ຕ່ຳກວ່າໝູ່ (<85%)']);
+  ps.forEach(p => { const A = analyse(p), dm = []; for (let d = 7; d < 14; d++) dm[d] = median(A.ss.map(x => x.s.wk[d] / (x.s.kWp || 1)));
+    A.watch.filter(x => x.st !== null).forEach(x => { const o = p.inverters.find(i => i.id === x.inv), s = o && o.strings.find(q => q.n === x.st); if (!s) return;
+      const low = dts.filter((d, k) => dm[7 + k] > 0 && s.wk[7 + k] / s.kWp < dm[7 + k] * .85).length;
+      R.push([p.name, x.inv, `ST${pad(x.st)}`, kind(x), ...dts.map((d, k) => f1(s.wk[7 + k])), `${low}/7`]); }); });
+  R.push([], ['4) Alarm ປັດຈຸບັນ (ລະບົບບໍ່ເກັບປະຫວັດ Alarm ຍ້ອນຫຼັງ — ນີ້ແມ່ນສະຖານະຕອນສ້າງລາຍງານ)'], ['ໂຄງການ', 'ອຸປະກອນ', 'ລະດັບ', 'ຂໍ້ຄວາມ', 'ເວລາ']);
+  alr.length ? alr.forEach(r => R.push(r)) : R.push(['ບໍ່ມີ Alarm']);
+  R.push([], ['ໝາຍເຫດ: "ມື້ຜະລິດຕ່ຳ" = ມື້ທີ່ຜະລິດຕ່ຳກວ່າ 70% ຂອງຄ່າກາງ 7 ມື້ — ອາດເປັນຝົນ/ເມກ ບໍ່ແມ່ນຄວາມຜິດພາດ. "ຈຳກັດຕາມໂຫຼດ" = Inverter ຫຼຸດກຳລັງ ບໍ່ແມ່ນ String ເສຍ.']);
+  dl(`solar_weekly_${all ? 'all' : (ps[0] ? ps[0].name.replace(/[^\w\u0E80-\u0EFF-]+/g, '_') : 'project')}_${dts[6]}.csv`, R);
 }
 function exportWatch(){
   const W = DATA.projects.flatMap(q => analyse(q).watch);
