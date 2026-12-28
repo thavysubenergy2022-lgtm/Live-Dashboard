@@ -72,7 +72,7 @@ body.cur{cursor:default}
 .tvm .d{position:absolute;border-radius:50%;border:3px solid #06110d;box-shadow:0 0 0 2px rgba(255,255,255,.55),0 2px 10px rgba(0,0,0,.6);text-align:center;font-weight:800;color:#2b0707}
 .tvm.sel .d{border-color:#fff;box-shadow:0 0 0 3px #fff,0 0 18px 4px rgba(255,255,255,.7)}
 .tvm .rg{position:absolute;border-radius:50%;border:3px solid;animation:pulse 1.8s ease-out infinite}
-.tvl{background:rgba(6,17,13,.78)!important;border:1px solid rgba(255,255,255,.25)!important;color:#fff!important;font-weight:700;font-size:19px;padding:2px 9px;border-radius:8px;box-shadow:none!important}
+.tvl{background:rgba(6,17,13,.8)!important;border:1px solid rgba(255,255,255,.22)!important;color:#fff!important;font-weight:700;font-size:13px;line-height:1.15;padding:1px 6px;border-radius:6px;box-shadow:none!important;white-space:nowrap}
 .tvl:before{display:none!important}
 .tvm{cursor:pointer}
 .cn{fill:#0b1a15;stroke:#173026;stroke-width:1}
@@ -387,7 +387,7 @@ function renderLeaflet(){
     }
   } finally { LBUSY = false; }
   /* ຂະໜາດຈຸດ ແລະ ຕົວໜັງສື ປັບຕາມລະດັບ zoom */
-  const z = LM.getZoom(), f = clamp(.8 + (z - 7) * .1, .7, 1.5), fs = Math.round(clamp(15 + (z - 7) * 1.6, 14, 25)), W0 = LM.getSize().x;
+  const z = LM.getZoom(), f = clamp(.8 + (z - 7) * .1, .7, 1.5), fs = Math.round(clamp(11 + (z - 7) * .8, 11, 16)), W0 = LM.getSize().x;
   LML.clearLayers();
   const ms = [];
   DATA.projects.slice().sort((a, b) => b.kWp - a.kWp).forEach(p => {
@@ -403,16 +403,27 @@ function renderLeaflet(){
   clearTimeout(LDT); LDT = setTimeout(() => declutter(ms), 60);
   return dup;
 }
-/* ເຊື່ອງຊື່ທີ່ທັບກັນ (ຊື່ສຳຄັນສຸດ: ໂຄງການເດັ່ນ > Alarm > ໃຫຍ່ກວ່າ) — zoom ເຂົ້າຈະເຫັນຄົບ */
+/* ຈັດຕຳແໜ່ງຊື່ບໍ່ໃຫ້ທັບກັນ ແລະ ສະແດງຄົບທຸກໂຄງການ: ລອງຍ້າຍຂຶ້ນ/ລົງ ແລະ ສະຫຼັບເບື້ອງ ຈົນບໍ່ທັບ */
 function declutter(ms){
   const dots = ms.map(o => { const e = o.m.getElement(); return e ? e.getBoundingClientRect() : null; });
-  const placed = [], hit = (a, b) => a.left < b.right + 3 && a.right > b.left - 3 && a.top < b.bottom + 2 && a.bottom > b.top - 2;
+  const fixed = ['spot', 'mlegend', 'mz', 'geow'].map(id => $(id)).filter(e => e && !e.hidden).map(e => e.getBoundingClientRect());
+  const placed = [], hit = (a, b) => a.left < b.right + 2 && a.right > b.left - 2 && a.top < b.bottom + 1 && a.bottom > b.top - 1;
+  const sh = (r, dx, dy) => ({ left: r.left + dx, right: r.right + dx, top: r.top + dy, bottom: r.bottom + dy });
   ms.slice().sort((a, b) => b.pri - a.pri).forEach(o => {
     const t = o.m.getTooltip(), el = t && t.getElement(); if (!el) return;
-    el.style.visibility = 'visible';
-    const r = el.getBoundingClientRect(), mine = dots[ms.indexOf(o)];
-    const bad = o.pri >= 1e9 ? false : placed.some(q => hit(r, q)) || dots.some(d => d && d !== mine && hit(r, d));
-    if (bad) el.style.visibility = 'hidden'; else placed.push(r);
+    el.style.visibility = 'visible'; el.style.left = ''; el.style.top = '';
+    const r = el.getBoundingClientRect(), mi = ms.indexOf(o), mine = dots[mi], h = r.height + 2, sc = r.width / (el.offsetWidth || r.width || 1);
+    const dd = mine ? mine.width + 8 : 24, flip = (el.className.indexOf('leaflet-tooltip-left') >= 0 ? 1 : -1) * (r.width + dd) ;   // ຍ້າຍໄປອີກເບື້ອງຂອງຈຸດ
+    const cand = [];
+    [0, 1, -1, 2, -2, 3, -3, 4, -4].forEach(k => cand.push([0, k * h]));
+    [0, 1, -1, 2, -2].forEach(k => cand.push([flip, k * h]));
+    let pick = cand[0];
+    for (const c of cand) {
+      const q = sh(r, c[0], c[1]);
+      if (!placed.some(p => hit(q, p)) && !dots.some((d, i) => d && i !== mi && hit(q, d)) && !(o.pri < 1e9 && fixed.some(f => hit(q, f)))) { pick = c; break; }
+    }
+    if (pick[0] || pick[1]) { el.style.left = (pick[0] / (sc || 1)) + 'px'; el.style.top = (pick[1] / (sc || 1)) + 'px'; }
+    placed.push(sh(r, pick[0], pick[1]));
   });
 }
 function mzAct(a){
